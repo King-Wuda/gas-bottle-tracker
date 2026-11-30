@@ -239,7 +239,7 @@ export async function historyFeed(
       ...contextFields(i.batch),
       userId: i.userId,
       userName: i.user.name,
-      headline: `Batch initialized — ${plural(i._count.movementEvents, 'cylinder')} scanned in`,
+      headline: `Batch activated — ${plural(i._count.movementEvents, 'cylinder')} scanned in`,
       detail: `Labels verified at ${i.batch.site.client.name}.`,
       cylinderCount: i._count.movementEvents,
       overriddenCount: i.movementEvents.length,

@@ -94,16 +94,16 @@ deliverable, and it must not drift.
 This is mostly automatic — `apps/mobile/app/` and `apps/mobile/src/` compile to both targets
 from one source. Divergence is confined to files that branch on `Platform.OS`:
 
-| File                                       | Web                              | Native                      |
-| ------------------------------------------ | -------------------------------- | --------------------------- |
-| `src/db/index.ts`                          | in-memory store                  | expo-sqlite                 |
-| `src/auth/tokenStore.ts`                   | `localStorage`                   | expo-secure-store           |
-| `app/queue.tsx`                            | `confirm()`                      | `Alert.alert`               |
-| `src/components/Scanner.tsx`               | getUserMedia + `BarcodeDetector` | native camera scanner       |
-| `app/login.tsx`, `app/new/create-site.tsx` | no-op                            | iOS `KeyboardAvoidingView`  |
-| `src/components/SignaturePad.tsx`          | needs `touchAction: 'none'`      | style key ignored           |
-| `src/sound/index.ts`                       | blocked until a user gesture     | plays whenever asked        |
-| `src/config.ts`                            | API defaults to the page origin  | needs `EXPO_PUBLIC_API_URL` |
+| File                                 | Web                              | Native                      |
+| ------------------------------------ | -------------------------------- | --------------------------- |
+| `src/db/index.ts`                    | in-memory store                  | expo-sqlite                 |
+| `src/auth/tokenStore.ts`             | `localStorage`                   | expo-secure-store           |
+| `app/queue.tsx`                      | `confirm()`                      | `Alert.alert`               |
+| `src/components/Scanner.tsx`         | getUserMedia + `BarcodeDetector` | native camera scanner       |
+| `app/login.tsx`, `app/new/index.tsx` | no-op                            | iOS `KeyboardAvoidingView`  |
+| `src/components/SignaturePad.tsx`    | needs `touchAction: 'none'`      | style key ignored           |
+| `src/sound/index.ts`                 | blocked until a user gesture     | plays whenever asked        |
+| `src/config.ts`                      | API defaults to the page origin  | needs `EXPO_PUBLIC_API_URL` |
 
 Three of these branch inside a dependency rather than in our own `Platform.OS` check —
 `expo-camera`, `expo-location` and `expo-image-manipulator` each ship a `.web` implementation.
@@ -167,7 +167,7 @@ Passing on web does **not** mean passing on device. Eleven things genuinely diff
     offset measured at layout is wrong the moment the surrounding `ScrollView` scrolls, and the
     failure is silent: the strokes record, `hasInk` is true, the PNG is valid, and the
     signature is blank paper. `renderSignature` now returns the ink it actually drew and
-    `app/returns/sign.tsx` refuses to submit a blank one.
+    the sign-off (`useDriverSignOff`, used by `app/scan/index.tsx`) refuses to submit a blank one.
 
 ## Checklist before calling a mobile change done
 

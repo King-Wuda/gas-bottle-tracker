@@ -30,7 +30,7 @@ touches one of these:
 | `apps/mobile/src/components/PhotoCapture.tsx` | canvas frame from getUserMedia       | device camera file         |
 | `apps/mobile/src/photo/capture.ts`            | `navigator.geolocation` (HTTPS only) | Play Services / GPS        |
 | `apps/mobile/app/login.tsx`                   | (no-op)                              | iOS `KeyboardAvoidingView` |
-| `apps/mobile/app/new/create-site.tsx`         | (no-op)                              | iOS `KeyboardAvoidingView` |
+| `apps/mobile/app/new/index.tsx`               | (no-op)                              | iOS `KeyboardAvoidingView` |
 | `apps/mobile/src/components/SignaturePad.tsx` | needs `touchAction: 'none'`          | style key ignored          |
 | `apps/mobile/src/sound/index.ts`              | blocked until a user gesture         | plays whenever asked       |
 
@@ -60,8 +60,9 @@ Two traps that cause silent divergence:
 - **The offline outbox does not persist on web.** A sync-queue behaviour that looks correct in
   the browser may still be wrong on device, where the queue survives a restart. Reason
   through the SQLite path explicitly; do not infer it from web behaviour. This now matters
-  more: every transfer, return and initialization carries a base64 JPEG in its outbox row, so
-  a page reload on web loses the photo along with the submission.
+  more: every transfer, return and activation carries a base64 JPEG in its outbox row, so
+  a page reload on web loses the photo along with the submission. One Scan bottles
+  submission is one outbox row PER BATCH, each carrying its own copy of the photo.
 - **A browser photo is much smaller than a phone photo.** The web capture comes out of the
   `getUserMedia` stream (typically ≤1280px), so it is already at or under the cap
   `src/photo/capture.ts` applies; a device shot is several megapixels being shrunk to it.
@@ -69,7 +70,8 @@ Two traps that cause silent divergence:
 - **The device SQLite cache tables need a migration; the web one never does.**
   `apps/mobile/src/db/sqliteStore.ts` builds its tables with `CREATE TABLE IF NOT EXISTS`,
   which is a silent no-op on a device that already holds the previous shape. Change a
-  column on `cached_batch` / `cached_cylinder` / `cached_site` and you MUST bump
+  shape of the scan index (`ScanIndexResponse`, held as one JSON row in
+  `cached_scan_index`) or a column on `cached_driver` and you MUST bump
   `CACHE_SCHEMA_VERSION`, which drops and rebuilds them (they are a server mirror, so
   dropping is safe — `outbox` is deliberately never dropped). The web build backs the same
   interface with memory and is therefore always "migrated", so this class of bug is
@@ -85,8 +87,10 @@ re-typed them, and a misspelling was invisible forever.
 Now `Client` owns `Site`, and `Project` points at the client. Three consequences worth
 knowing before touching this area:
 
-- **The batch form's two boxes are the client and the place.** "Site" is McCains and
-  "Location" is Durban — the second box is scoped to whatever client the first names.
+- **The batch form's two boxes are the client and the place.** They are labelled
+  "Client" (McCains) and "Site" (Durban) — the second box is scoped to whatever client
+  the first names. Everywhere a person reads it, the customer is a CLIENT and the place
+  is a SITE; "location" is gone from the screens, emails and PDFs.
   Both read `GET /clients`, which IS the directory, not a `SELECT DISTINCT` over past
   batches.
 - **The DTOs still say `siteName` and `siteLocation`**, sourced from `client.name` and
@@ -121,6 +125,39 @@ project manager is one person held in two rows:
 - **The lockout guards live on the manager routes**: you cannot deactivate or delete
   yourself, and the last active project manager cannot be removed.
 
+## Scan bottles: every movement on one page
+
+Transfer, Return to supplier and Activate (the old "Initialize") are no longer separate
+flows with a batch picker in front. They are one page, `app/scan/index.tsx`, opened
+from the big Scan bottles button on the dashboard:
+
+1. Scan any bottles — from any batch, project or client. A label carries only the
+   serial, so each is looked up in the **scan index** (`GET /scan-index`,
+   `routes/scanIndex.ts`): every live cylinder with its batch, project, client, site,
+   location and whether it is activated. The app mirrors it (`cacheScanIndex`) so this
+   works with no signal, and applies its own submissions to the mirror
+   (`applyPlan`) until the server's copy replaces it.
+2. Pick ONE action. `src/scan/session.ts` decides which are allowed: bottles not yet
+   activated can only be activated (and only once every new bottle of the batch is on
+   the list); activated ones can only move; the two never mix. "Transfer to site" sends
+   each bottle to its OWN batch's site, unless every bottle is one client's, in which
+   case a different site of that client may be chosen.
+3. One photo, the driver and a signature (not for Activate), submit.
+
+**The server still records per batch.** `planSubmissions` splits the one choice into
+one `POST /transfers` / `/returns` / `/initializations` per batch, each its own outbox
+row and idempotency key, so the per-batch rules, emails and paperwork are unchanged. A
+bottle already where it would be sent is left out BEFORE the driver signs, because the
+server would otherwise refuse a batch whose bottles all were.
+
+The two cameras (barcode scanner, photo) are never mounted together — the page has a
+scanning half and a finishing half — because neither a phone nor a browser will run two
+streams at once. A project manager can still add a bottle without scanning it (typed
+serial, recorded as an override) and, when activating, add a batch's remaining bottles.
+
+"Initialize" is now **Activate** in everything a person reads. The code, routes,
+tables and the `INITIALIZE` movement type keep the old name.
+
 ## Transfers repeat; a return is final
 
 - **A transfer** moves cylinders between stores and a site, as often as needed. Both
@@ -145,7 +182,7 @@ when it does not (an offline submission can outlive a deleted profile). That is 
 Restrict, because the record keeps everything it needs. The picker's offline copy is
 the `cached_driver` SQLite table.
 
-**Adding cylinders to a batch re-opens initialization, for the new ones only.** An
+**Adding cylinders to a batch re-opens activation (initialization), for the new ones only.** An
 admin can add a gas (or raise a quantity) on Correct batch; `createCylinders` clears
 `Batch.initializedAt`, and the next initialization requires only the cylinders with no
 `INITIALIZE` event (`CylinderDto.initialized`) — never the ones already on site or
@@ -184,8 +221,8 @@ at least once — a SITE line's cylinders are booked `IN_STORES` but are on site
 records a `BatchAmendment`. Every other correction stays on the project managers'
 Correct batch.
 
-`cached_cylinder` carries `gas_type_id` and `delivery_point` for this, offline —
-`CACHE_SCHEMA_VERSION` 4.
+The scan index carries `gasTypeId` and `deliveryPoint` per cylinder for this, offline
+— `CACHE_SCHEMA_VERSION` 5.
 
 ## QR labels: eight to an A4 sheet, 5 mm apart
 
@@ -265,9 +302,13 @@ screen's warning uses `usageCount`. Which gases a supplier offers is editable fr
 either side — Gases (per pairing) or Suppliers (`gasTypeIds` on PATCH, replaced as a
 set). Deleting a GAS still cascades, because its cylinders' serials belong to it.
 
-**Clients and projects delete along different seams**, and have separate screens for it.
-A client and its locations are reference data; deleting a CLIENT takes their projects
-and every delivery too. Deleting a PROJECT takes one job and leaves the customer alone.
+**Clients, projects and batches delete along different seams**, and have separate
+screens for it. A client and its sites are reference data; deleting a CLIENT takes their
+projects and every delivery too. Deleting a PROJECT takes one job and leaves the customer
+alone. Deleting a BATCH (`deleteBatch`, `DELETE /admin/batches/:id`, the bottom of
+Correct batch) takes one delivery that was booked in wrong and leaves the project, client
+and sites, so it can simply be booked again. Its confirmation is typed in the page, not
+through `confirmByTyping`, because that degrades to OK/Cancel on Android.
 
 ## The look is a system, not a set of screens
 
@@ -313,8 +354,8 @@ when the export looks right but the app cannot reach the API.
    its place — so the browser gets HTML where it asked for JavaScript and the app is a blank
    white page with `Unexpected token '<'` in the console. Nothing about the export looks
    wrong; only the restart fixes it.
-3. `npm run typecheck && npm run lint && npm test` — 492 tests baseline
-   (79 shared, 349 API, 64 mobile). **Stop the dev API server first**: it shares the database
+3. `npm run typecheck && npm run lint && npm test` — 504 tests baseline
+   (79 shared, 355 API, 70 mobile). **Stop the dev API server first**: it shares the database
    with the test run, and its email worker polling across `resetDb()` fails tests at random.
 
    **`npm test` also empties the database you were demonstrating.** The suite shares it,

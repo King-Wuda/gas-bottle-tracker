@@ -113,7 +113,7 @@ export async function initializationRoutes(app: FastifyInstance): Promise<void> 
         return reply.code(403).send({
           error: {
             code: 'OVERRIDE_FORBIDDEN',
-            message: 'Only a project manager can initialize a cylinder without scanning it.',
+            message: 'Only a project manager can activate a cylinder without scanning it.',
           },
         });
       }
@@ -150,7 +150,7 @@ export async function initializationRoutes(app: FastifyInstance): Promise<void> 
         return reply.code(409).send({
           error: {
             code: 'ALREADY_INITIALIZED',
-            message: 'This batch has already been initialized.',
+            message: 'This batch has already been activated.',
             details: { initializedAt: batch.initializedAt.toISOString() },
           },
         });
@@ -290,7 +290,7 @@ export async function initializationRoutes(app: FastifyInstance): Promise<void> 
             error: {
               code: 'INCOMPLETE_INITIALIZATION',
               message:
-                `Initialization must cover every cylinder in the batch. ` +
+                `Activation must cover every cylinder in the batch. ` +
                 `${err.missing.length} were not scanned.`,
               details: { missingSerials: err.missing },
             },

@@ -164,7 +164,7 @@ export async function renderQrSheet(meta: QrSheetMeta, cells: QrSheetCell[]): Pr
     field('Project', meta.projectNumber);
     field('Project manager', meta.projectManagerName, 2);
     field('Supplier', cell.supplierName);
-    field('Site', `${meta.siteName} — ${meta.siteLocation}`, 2);
+    field('Client — site', `${meta.siteName} — ${meta.siteLocation}`, 2);
     field('Date', labelDate(meta.createdAt));
 
     doc
@@ -285,7 +285,7 @@ export async function renderDeliveryNote(
   };
   line('Project', meta.projectNumber);
   line('Project Manager', `${meta.projectManagerName} <${meta.projectManagerEmail}>`);
-  line('Site', meta.siteName);
+  line('Client', meta.siteName);
   line('Contents', meta.contents);
   line('Returned', fmt(meta.returnedAt));
   line('Driver', meta.driverName);

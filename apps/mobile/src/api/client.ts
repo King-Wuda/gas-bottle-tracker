@@ -54,6 +54,7 @@ import type {
   CreateGasTypeRequest,
   CreateSupplierRequest,
   DeletionImpactResponse,
+  ScanIndexResponse,
   DeletionResponse,
   UpdateClientRequest,
   UpdateGasTypeRequest,
@@ -347,6 +348,11 @@ export function apiListBatches(query: Partial<BatchListQuery> = {}): Promise<Bat
 }
 
 /** Full batch incl. every cylinder — the payload cached for offline scanning. */
+/** Every live cylinder and whose it is — the Scan bottles screen's offline lookup. */
+export function apiScanIndex(): Promise<ScanIndexResponse> {
+  return apiRequest<ScanIndexResponse>('/scan-index');
+}
+
 export function apiGetBatch(id: string): Promise<BatchDetailResponse> {
   return apiRequest<BatchDetailResponse>(`/batches/${id}`);
 }
@@ -604,6 +610,15 @@ export function apiAdminUpdateClient(
 
 export function apiAdminProjects(): Promise<AdminProjectsResponse> {
   return apiRequest<AdminProjectsResponse>('/admin/projects');
+}
+
+/** One batch on its own — the project, client and sites stay. */
+export function apiAdminBatchImpact(id: string): Promise<DeletionImpactResponse> {
+  return apiRequest<DeletionImpactResponse>(`/admin/batches/${enc(id)}/impact`);
+}
+
+export function apiAdminDeleteBatch(id: string): Promise<DeletionResponse> {
+  return apiRequest<DeletionResponse>(`/admin/batches/${enc(id)}`, { method: 'DELETE' });
 }
 
 export function apiAdminProjectImpact(id: string): Promise<DeletionImpactResponse> {

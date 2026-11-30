@@ -18,7 +18,7 @@ import { colors } from '../../src/ui/theme';
 
 export default function Confirm() {
   const router = useRouter();
-  const { result, projectNumber, siteName, reset } = useNewFlow();
+  const { result, target, reset } = useNewFlow();
 
   if (!result) return <Redirect href="/new" />;
 
@@ -35,8 +35,9 @@ export default function Confirm() {
     <ScreenScroll>
       <Text style={{ fontSize: 16, fontWeight: '700' }}>Batch created</Text>
       <Text style={{ opacity: 0.7 }}>
-        {projectNumber ?? batch.projectNumber} · {siteName ?? batch.siteName}. One printable QR
-        sheet covering all {batch.quantity} cylinder(s) has been emailed to the project manager.
+        {target?.projectNumber ?? batch.projectNumber} · {target?.siteName ?? batch.siteName}. One
+        printable QR sheet covering all {batch.quantity} cylinder(s) has been emailed to the project
+        manager.
       </Text>
 
       <Card>
@@ -102,22 +103,23 @@ export default function Confirm() {
       </Card>
 
       {/* The next physical step, offered where the operator already is. Nothing in
-          this batch can move until it has been done — a transfer or return of an
-          uninitialized batch is refused — so burying it would leave a batch created
-          and then stuck. */}
+          this batch can move until it has been activated — a transfer or return of a
+          batch not yet activated is refused — so burying it would leave a batch
+          created and then stuck. Activation happens on Scan bottles. */}
       <PrimaryButton
-        title="Initialize this batch now"
+        title="Activate this batch now"
         onPress={() => {
-          router.replace('/initialize');
+          router.replace('/scan');
           reset();
         }}
       />
       <Text style={[styles.hint, { textAlign: 'center' }]}>
-        Each label on the sheet is printed with this batch&apos;s details. Tag every cylinder, then
-        scan them all back in — this batch cannot be transferred or returned until you have.
+        Each label on the sheet is printed with this batch&apos;s details. Stick a label on every
+        bottle, then scan them all on Scan bottles and choose Activate — this batch cannot be
+        transferred or returned until you have.
       </Text>
 
-      <SecondaryButton title="Done — initialize later" onPress={done} />
+      <SecondaryButton title="Done — activate later" onPress={done} />
     </ScreenScroll>
   );
 }

@@ -11,14 +11,13 @@ import {
   ChevronIcon,
   HistoryIcon,
   NewBatchIcon,
-  ReturnIcon,
+  ScanIcon,
   StoresIcon,
   SyncIcon,
-  TransferIcon,
 } from '../src/ui/icons';
 import { colors, radius, shadow, space, type } from '../src/ui/theme';
 
-type DashboardRoute = '/new' | '/transfer' | '/returns' | '/stores' | '/history' | '/admin';
+type DashboardRoute = '/new' | '/scan' | '/stores' | '/history' | '/admin';
 
 interface Action {
   key: string;
@@ -32,9 +31,9 @@ interface Action {
 }
 
 /**
- * The things a person comes here to do, in the order the batch lifecycle happens:
- * book it in, move it, send it back to the supplier, see what is in stores, look at
- * what happened.
+ * The things a person comes here to do besides scanning: book a batch in, see what is
+ * in stores, look at what happened. Moving bottles — to site, to stores, back to the
+ * supplier, or activating new ones — is the big Scan bottles button above these.
  */
 const ACTIONS: Action[] = [
   {
@@ -43,23 +42,6 @@ const ACTIONS: Action[] = [
     hint: 'Allocate serials and print QR labels',
     route: '/new',
     icon: (c) => <NewBatchIcon color={c} size={26} />,
-  },
-  {
-    key: 'transfer',
-    label: 'Transfer',
-    hint: 'Move cylinders between stores and site',
-    route: '/transfer',
-    icon: (c) => <TransferIcon color={c} size={26} />,
-  },
-  {
-    key: 'returns',
-    // A return is FINAL: the cylinders go back to the supplier and leave the system.
-    // Bringing them back from site into stores is a Transfer. The label says so,
-    // because "Returns" on its own reads as the second one.
-    label: 'Return to supplier',
-    hint: 'Send cylinders back for good, with driver sign-off',
-    route: '/returns',
-    icon: (c) => <ReturnIcon color={c} size={26} />,
   },
   {
     key: 'stores',
@@ -134,6 +116,24 @@ export default function Dashboard() {
         </View>
       ) : null}
 
+      {/* The one thing most people open the app for. Every transfer, return to
+          supplier and activation starts here, with whatever bottles are in front of
+          them — no batch to find first. */}
+      <Pressable
+        role="button"
+        onPress={() => go('/scan')}
+        style={({ pressed }) => [styles.admin, styles.scan, pressed && styles.adminPressed]}
+      >
+        <View style={[styles.adminIcon, styles.scanIcon]}>
+          <ScanIcon color={colors.onBrand} size={34} />
+        </View>
+        <View style={styles.adminCopy}>
+          <Text style={[styles.adminLabel, styles.scanLabel]}>Scan bottles</Text>
+          <Text style={styles.adminHint}>Transfer, return to supplier or activate</Text>
+        </View>
+        <ChevronIcon color="rgba(255,255,255,0.75)" size={20} />
+      </Pressable>
+
       {/* The admin console, above everything else and visually distinct — it is the
           screen a project manager comes here for, and burying it under four operational tiles
           would make the common case the longest journey. Hidden for other roles: the
@@ -206,8 +206,8 @@ export default function Dashboard() {
       </View>
 
       <Text style={styles.footnote}>
-        Initializing a new batch lives under New batch — a batch cannot be moved or returned until
-        its labels have been scanned back off the cylinders.
+        A new batch has to be activated before it can move: scan every bottle on Scan bottles and
+        choose Activate once the labels are on.
       </Text>
     </ScrollView>
   );
@@ -252,6 +252,10 @@ const styles = StyleSheet.create({
   adminCopy: { flex: 1, gap: 2 },
   adminLabel: { fontSize: 17, fontWeight: '800', color: colors.onBrand },
   adminHint: { fontSize: 13, color: 'rgba(255,255,255,0.82)', lineHeight: 18 },
+  // Scan bottles: the admin bar's look, bigger — it is the most-used thing in the app.
+  scan: { paddingVertical: space.xl },
+  scanIcon: { width: 60, height: 60 },
+  scanLabel: { fontSize: 22 },
 
   queue: {
     flexDirection: 'row',

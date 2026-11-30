@@ -37,6 +37,7 @@ import {
   styles,
 } from '../../../src/ui/components';
 import { ProjectNumberField, SegmentedToggle, Select } from '../../../src/ui/controls';
+import { DeleteBatchCard } from '../../../src/batches/DeleteBatchCard';
 import { confirmAction } from '../../../src/ui/confirm';
 import { colors } from '../../../src/ui/theme';
 
@@ -291,7 +292,7 @@ export default function AdminBatchEdit() {
       !(await confirmAction(
         `Add ${addedCylinders} cylinder(s) to ${batch.projectNumber}?\n\n` +
           `New cylinders get new serial numbers and QR labels, so the batch has to be ` +
-          `initialized again — only the new cylinders need scanning. Until then nothing in ` +
+          `activated again — only the new cylinders need scanning. Until then nothing in ` +
           `this batch can be transferred or returned.`,
       ))
     ) {
@@ -468,8 +469,8 @@ export default function AdminBatchEdit() {
       {addedCylinders > 0 ? (
         <Text style={styles.hint}>
           The new cylinders get their own serial numbers. After saving, re-send the QR sheet from
-          the batch page to print their labels, then initialize the batch again — only the new
-          cylinders need scanning.
+          the batch page to print their labels, then activate the batch again on Scan bottles — only
+          the new cylinders need scanning.
         </Text>
       ) : null}
 
@@ -534,6 +535,8 @@ export default function AdminBatchEdit() {
           router.replace({ pathname: '/history/batch/[id]', params: { id: batch.id } })
         }
       />
+
+      <DeleteBatchCard batch={batch} onDeleted={() => router.replace('/history')} />
     </ScreenScroll>
   );
 }

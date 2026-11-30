@@ -124,7 +124,7 @@ export default function AdminClients() {
 
       const existingPlaces = details.locations?.length
         ? `They already have ${details.locations.join(', ')}.`
-        : 'They have no locations yet.';
+        : 'They have no sites yet.';
       const ok = await confirmAction(
         `${details.name} is already in the directory. ${existingPlaces}\n\n` +
           `Add ${place} to the existing ${details.name}?`,
@@ -139,7 +139,7 @@ export default function AdminClients() {
         setFormOpen(false);
         await load();
       } catch (again) {
-        setActionError(again instanceof ApiError ? again.message : 'Could not add this location.');
+        setActionError(again instanceof ApiError ? again.message : 'Could not add this site.');
       }
     } finally {
       setSaving(false);
@@ -202,7 +202,7 @@ export default function AdminClients() {
     await run(
       client.id,
       () => apiAdminDeleteLocation(client.id, site.id),
-      'Could not delete this location.',
+      'Could not delete this site.',
     );
   };
 
@@ -210,15 +210,15 @@ export default function AdminClients() {
     const ok = await confirmDestructive(
       client.id,
       () => apiAdminClientImpact(client.id),
-      `every location of ${client.name}`,
+      `every site of ${client.name}`,
       client.name,
-      `All ${client.locations.length} locations go. ${client.name} stays, so you can add new ones.`,
+      `All ${client.locations.length} sites go. ${client.name} stays, so you can add new ones.`,
     );
     if (!ok) return;
     await run(
       client.id,
       () => apiAdminDeleteAllLocations(client.id),
-      'Could not delete these locations.',
+      'Could not delete these sites.',
     );
   };
 
@@ -228,7 +228,7 @@ export default function AdminClients() {
       () => apiAdminClientImpact(client.id),
       client.name,
       client.name,
-      'The client, every location, and every project and delivery ever made for them.',
+      'The client, every site, and every project and delivery ever made for them.',
     );
     if (!ok) return;
     await run(client.id, () => apiAdminDeleteClient(client.id), 'Could not delete this client.');
@@ -249,7 +249,7 @@ export default function AdminClients() {
           most people to this screen — the list below is the reference. */}
       {formOpen ? (
         <Card>
-          <Text style={{ fontSize: 17, fontWeight: '700' }}>Add new client location</Text>
+          <Text style={{ fontSize: 17, fontWeight: '700' }}>Add new client site</Text>
           <Field
             label="Client"
             value={name}
@@ -258,15 +258,15 @@ export default function AdminClients() {
             autoCapitalize="words"
           />
           <Field
-            label="Site location"
+            label="Site"
             value={location}
             onChangeText={setLocation}
             placeholder="Durban"
             autoCapitalize="words"
           />
           <Text style={styles.hint}>
-            One client can have many locations. Type a client that already exists and we will offer
-            to add this location to them.
+            One client can have many sites. Type a client that already exists and we will offer to
+            add this site to them.
           </Text>
           <PrimaryButton
             title="Save"
@@ -283,7 +283,7 @@ export default function AdminClients() {
           />
         </Card>
       ) : (
-        <PrimaryButton title="Add new client location" onPress={() => setFormOpen(true)} />
+        <PrimaryButton title="Add new client site" onPress={() => setFormOpen(true)} />
       )}
 
       {actionError ? <ErrorText>{actionError}</ErrorText> : null}
@@ -310,7 +310,7 @@ export default function AdminClients() {
           {/* The client's places, listed underneath it as a subheading would be. */}
           <View style={{ marginTop: 8, gap: 4 }}>
             {c.locations.length === 0 ? (
-              <Text style={styles.hint}>No locations yet.</Text>
+              <Text style={styles.hint}>No sites yet.</Text>
             ) : (
               c.locations.map((site) => (
                 <View
@@ -342,12 +342,12 @@ export default function AdminClients() {
 
           <View style={{ flexDirection: 'row', gap: 16, marginTop: 10, flexWrap: 'wrap' }}>
             <Pressable disabled={busyId === c.id} onPress={() => void addLocationTo(c)}>
-              <Text style={{ color: colors.brand, fontWeight: '600' }}>Add a location</Text>
+              <Text style={{ color: colors.brand, fontWeight: '600' }}>Add a site</Text>
             </Pressable>
             {c.locations.length > 0 ? (
               <Pressable disabled={busyId === c.id} onPress={() => void removeAllLocations(c)}>
                 <Text style={{ color: colors.danger, fontWeight: '600' }}>
-                  {busyId === c.id ? 'Working…' : 'Delete all locations'}
+                  {busyId === c.id ? 'Working…' : 'Delete all sites'}
                 </Text>
               </Pressable>
             ) : null}

@@ -33,7 +33,7 @@ interface RefusalEnvelope {
 const KIND_LABEL: Record<OutboxRecord['kind'], string> = {
   transfer: 'Transfer',
   return: 'Return',
-  initialize: 'Initialization',
+  initialize: 'Activation',
 };
 
 const parseRefusal = (result: string | null): RefusalEnvelope | null => {

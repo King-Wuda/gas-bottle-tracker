@@ -41,12 +41,12 @@ and `db:seed` — works only once both `.env` files already exist.
 
 A batch passes through four kinds of event, and the order is enforced rather than assumed:
 
-| Step           | What it records                                                                                                                                            |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Create**     | Serials allocated, QR sheet emailed to the project manager. Nothing physical yet. Every cylinder is booked in full.                                        |
-| **Initialize** | The labels, scanned back off the cylinders they were stuck to, plus a photo of the batch. Each gas delivered to stores goes into a cage (1, 2 or 3).       |
-| **Transfer**   | Cylinders moved between stores and site, any number of times, with driver sign-off and a photo. Back to stores: a cage per gas, and which came back empty. |
-| **Return**     | Final: cylinders go back to the supplier and leave the system, with driver sign-off, a photo and a signed delivery note.                                   |
+| Step         | What it records                                                                                                                                            |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Create**   | Serials allocated, QR sheet emailed to the project manager. Nothing physical yet. Every cylinder is booked in full.                                        |
+| **Activate** | The labels, scanned back off the cylinders they were stuck to, plus a photo of the batch. Each gas delivered to stores goes into a cage (1, 2 or 3).       |
+| **Transfer** | Cylinders moved between stores and site, any number of times, with driver sign-off and a photo. Back to stores: a cage per gas, and which came back empty. |
+| **Return**   | Final: cylinders go back to the supplier and leave the system, with driver sign-off, a photo and a signed delivery note.                                   |
 
 Every transfer and every return emails the batch's project manager the details — the
 driver's name, phone and ID number, and the photos of the cylinders and the driver's ID.
@@ -54,15 +54,16 @@ The **Stores** screen (stores managers and project managers) shows every cylinde
 rotation by gas: how many are full and empty in stores, which cage they are in, and how many
 are out on site.
 
-**Initialization is a gate, not a formality.** Until every label on a batch has been scanned
+**Activation is a gate, not a formality.** Until every label on a batch has been scanned
 back off its own cylinder, `POST /transfers` and `POST /returns` refuse it with
-`409 BATCH_NOT_INITIALIZED`, and the batch does not appear in the Transfer or Returns pickers.
+`409 BATCH_NOT_INITIALIZED` (the API keeps the old name), and Scan bottles offers only
+Activate for its bottles.
 A cylinder with no sticker on it cannot honestly be scanned onto a truck, so a move at that
 point could only ever have been someone's assertion.
 
-Initialization lives under **New → Initialize a batch**, because it belongs to a batch's
-creation rather than to its working life. Whoever sticks the labels on — the project manager
-or a technician — comes back there to scan the batch in.
+Activating, transferring and returning all happen on one page, **Scan bottles**: scan the
+bottles in front of you (from any batches), pick what is happening, take one photo, pick
+the driver, sign. The app splits it into one record — and one email — per batch.
 
 ### Photos, and what they are for
 

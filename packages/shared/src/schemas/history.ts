@@ -97,7 +97,7 @@ export type BatchEventKind = z.infer<typeof batchEventKindSchema>;
 
 export const BATCH_EVENT_LABELS: Record<BatchEventKind, string> = {
   CREATED: 'Created',
-  INITIALIZED: 'Initialized',
+  INITIALIZED: 'Activated',
   TRANSFER: 'Transfer',
   RETURN: 'Return',
   AMENDED: 'Amended',

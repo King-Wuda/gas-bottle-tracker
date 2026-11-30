@@ -48,7 +48,7 @@ export const createInitializationRequestSchema = z
     ...photoSubmissionFields,
   })
   .refine((i) => i.scans.length + i.overrideSerials.length > 0, {
-    message: 'Nothing to initialize: scan at least one cylinder.',
+    message: 'Nothing to activate: scan at least one cylinder.',
     path: ['scans'],
   })
   .refine(hasPhotoEvidence, { message: PHOTO_REQUIRED_MESSAGE, path: ['photo'] });
