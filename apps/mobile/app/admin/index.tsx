@@ -53,12 +53,12 @@ export default function AdminHome() {
       </Card>
 
       <Card onPress={() => router.push('/admin/clients')}>
-        <Text style={{ fontSize: 18, fontWeight: '700' }}>Clients and locations</Text>
+        <Text style={{ fontSize: 18, fontWeight: '700' }}>Clients and sites</Text>
         <Text style={{ opacity: 0.75 }}>
           Who the depot delivers to, and the sites they take delivery at. The batch form picks from
           this list.
         </Text>
-        <Text style={styles.hint}>Add a client location, or remove one.</Text>
+        <Text style={styles.hint}>Add a client site, or remove one.</Text>
       </Card>
 
       <Card onPress={() => router.push('/admin/projects')}>

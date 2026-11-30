@@ -214,7 +214,7 @@ function DeleteConfirm({
   return (
     <View style={{ gap: 8, marginTop: 6 }}>
       <Notice tone="danger" title={`Deleting ${projectNumber} destroys ${summary}.`}>
-        {`${clientName} and their locations stay — only this job and its deliveries go, ` +
+        {`${clientName} and their sites stay — only this job and its deliveries go, ` +
           'including any signed delivery notes. This cannot be undone.'}
       </Notice>
       <Field

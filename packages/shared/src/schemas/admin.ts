@@ -50,17 +50,19 @@ export type AdminUserDto = z.infer<typeof adminUserDtoSchema>;
 export const adminUsersResponseSchema = z.object({ users: z.array(adminUserDtoSchema) });
 export type AdminUsersResponse = z.infer<typeof adminUsersResponseSchema>;
 
-export const createUserRequestSchema = z.object({
-  email: z.string().email().max(320),
-  name: z.string().min(1).max(200),
-  role: staffRoleSchema,
-  /** Required for a SUBCONTRACTOR, ignored for everyone else. */
-  company: z.string().trim().max(200).optional(),
-  password: passwordSchema,
-}).refine((u) => u.role !== 'SUBCONTRACTOR' || !!u.company, {
-  message: 'A subcontractor needs a company',
-  path: ['company'],
-});
+export const createUserRequestSchema = z
+  .object({
+    email: z.string().email().max(320),
+    name: z.string().min(1).max(200),
+    role: staffRoleSchema,
+    /** Required for a SUBCONTRACTOR, ignored for everyone else. */
+    company: z.string().trim().max(200).optional(),
+    password: passwordSchema,
+  })
+  .refine((u) => u.role !== 'SUBCONTRACTOR' || !!u.company, {
+    message: 'A subcontractor needs a company',
+    path: ['company'],
+  });
 export type CreateUserRequest = z.infer<typeof createUserRequestSchema>;
 
 export const updateUserRequestSchema = z
@@ -247,7 +249,7 @@ export const describeImpact = (i: DeletionImpact): string | null => {
     if (n > 0) parts.push(`${n} ${n === 1 ? one : many}`);
   };
   push(i.projects, 'project', 'projects');
-  push(i.sites, 'location', 'locations');
+  push(i.sites, 'site', 'sites');
   push(i.batches, 'batch', 'batches');
   push(i.cylinders, 'cylinder', 'cylinders');
   push(i.movementEvents, 'movement record', 'movement records');

@@ -57,100 +57,53 @@ describe('outbox', () => {
   });
 });
 
-describe('batch mirror', () => {
-  const batch = {
-    id: 'b1',
-    projectId: 'p1',
-    projectNumber: 'PRJ-1',
-    siteId: 's1',
-    contents: '2 × Nitrogen',
-    projectManagerId: 'pm1',
-    projectManagerName: 'T. Mashaba',
-    status: 'ACTIVE',
-    cachedAt: 1,
-  };
-
-  it('re-caching replaces the cylinder list rather than merging it', async () => {
-    await store.cacheBatch(
-      batch,
-      [
-        {
-          serialCode: 'NIT26-001',
-          batchId: 'b1',
-          gasTypeName: 'Nitrogen',
-          gasTypeId: 'gas-nitrogen',
-          deliveryPoint: 'STORES',
-          status: 'IN_STORES',
-          currentSiteId: null,
-        },
-        {
-          serialCode: 'NIT26-002',
-          batchId: 'b1',
-          gasTypeName: 'Nitrogen',
-          gasTypeId: 'gas-nitrogen',
-          deliveryPoint: 'STORES',
-          status: 'IN_STORES',
-          currentSiteId: null,
-        },
-      ],
-      [],
-    );
-    // A cylinder the server no longer reports must disappear locally — otherwise the
-    // scanner would keep accepting a serial that has left this batch.
-    await store.cacheBatch(
-      batch,
-      [
-        {
-          serialCode: 'NIT26-001',
-          batchId: 'b1',
-          gasTypeName: 'Nitrogen',
-          gasTypeId: 'gas-nitrogen',
-          deliveryPoint: 'STORES',
-          status: 'DEPLOYED',
-          currentSiteId: 's2',
-        },
-      ],
-      [],
-    );
-
-    const cyls = await store.getCachedCylinders('b1');
-    expect(cyls.map((c) => c.serialCode)).toEqual(['NIT26-001']);
-    expect(cyls[0]!.currentSiteId).toBe('s2');
+describe('scan index mirror', () => {
+  const index = (serials: string[]) => ({
+    batches: [
+      {
+        id: 'b1',
+        projectId: 'p1',
+        projectNumber: '12345-678-9-01',
+        clientId: 'c1',
+        clientName: 'McCains',
+        siteId: 's1',
+        siteLocation: 'Durban',
+        contents: '2 × Nitrogen',
+        projectManagerId: 'pm1',
+        projectManagerName: 'T. Mashaba',
+      },
+    ],
+    cylinders: serials.map((serialCode) => ({
+      serialCode,
+      batchId: 'b1',
+      gasTypeId: 'n2',
+      gasTypeName: 'Nitrogen',
+      deliveryPoint: 'STORES' as const,
+      status: 'IN_STORES' as const,
+      currentSiteId: null,
+      activated: true,
+    })),
+    sites: [{ id: 's1', clientId: 'c1', location: 'Durban' }],
+    generatedAt: '2026-11-30T00:00:00.000Z',
   });
 
-  it('sorts serials numerically so NIT26-1000 follows NIT26-999', async () => {
-    await store.cacheBatch(
-      batch,
-      ['NIT26-1000', 'NIT26-002', 'NIT26-999'].map((serialCode) => ({
-        serialCode,
-        batchId: 'b1',
-        gasTypeName: 'Nitrogen',
-        gasTypeId: 'gas-nitrogen',
-        deliveryPoint: 'STORES',
-        status: 'IN_STORES',
-        currentSiteId: null,
-      })),
-      [],
-    );
-    expect((await store.getCachedCylinders('b1')).map((c) => c.serialCode)).toEqual([
-      'NIT26-002',
-      'NIT26-999',
-      'NIT26-1000',
-    ]);
+  it('is empty until the first fetch', async () => {
+    expect(await store.getScanIndex()).toBeNull();
   });
 
-  // Scoped by CLIENT now that sites hang off them rather than off the job. The
-  // mirror has to match, or a transfer screen offline would offer another customer's
-  // sites as destinations — which the server then refuses.
-  it('scopes cached sites to their client', async () => {
-    await store.cacheBatch(
-      batch,
-      [],
-      [
-        { id: 's1', clientId: 'c1', location: 'Durban' },
-        { id: 's9', clientId: 'other', location: 'Cape Town' },
-      ],
-    );
-    expect((await store.getCachedSites('c1')).map((s) => s.id)).toEqual(['s1']);
+  it('replaces the whole list rather than merging it', async () => {
+    await store.cacheScanIndex(index(['NIT26-001', 'NIT26-002']));
+    await store.cacheScanIndex(index(['NIT26-003']));
+    const cached = await store.getScanIndex();
+    // A bottle dropped from the server's list is gone; a stale row would let the
+    // scanner accept a serial that has been returned to the supplier.
+    expect(cached?.cylinders.map((c) => c.serialCode)).toEqual(['NIT26-003']);
+  });
+
+  it('hands out a copy, so a caller cannot change the mirror in place', async () => {
+    await store.cacheScanIndex(index(['NIT26-001']));
+    const first = await store.getScanIndex();
+    first!.cylinders.length = 0;
+    expect((await store.getScanIndex())?.cylinders).toHaveLength(1);
   });
 });

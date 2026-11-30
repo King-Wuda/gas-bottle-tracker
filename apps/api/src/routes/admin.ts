@@ -47,8 +47,10 @@ import { hashPassword } from '../lib/password.js';
 import { allocateSerials } from '../services/serial.js';
 import { emailDeliveryFor, loadBatchDto } from '../services/batchView.js';
 import {
+  batchImpact,
   clientImpact,
   deleteAllSitesOfClient,
+  deleteBatch,
   deleteClient,
   deleteGasType,
   deleteProject,
@@ -1263,7 +1265,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     const { id, siteId } = request.params as { id: string; siteId: string };
     const site = await prisma.site.findUnique({ where: { id: siteId } });
     if (!site || site.clientId !== id) {
-      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Location not found' } });
+      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Site not found' } });
     }
     const body: DeletionImpactResponse = { impact: await siteImpact(siteId) };
     return body;
@@ -1276,7 +1278,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     // Checked against the client in the path, not just by id: a mistyped site id that
     // happens to exist under a DIFFERENT client must not silently delete that one.
     if (!site || site.clientId !== id) {
-      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Location not found' } });
+      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Site not found' } });
     }
     const body: DeletionResponse = { deleted: true, impact: await deleteSite(siteId, request.log) };
     return body;
@@ -1328,6 +1330,28 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         createdAt: p.createdAt.toISOString(),
       })),
     };
+    return body;
+  });
+
+  /**
+   * One batch, on its own — for a batch booked in wrong that has to be redone. The
+   * project, client and sites are left exactly as they are.
+   */
+  app.get('/admin/batches/:id/impact', adminOnly, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    if (!(await prisma.batch.findUnique({ where: { id } }))) {
+      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Batch not found' } });
+    }
+    const body: DeletionImpactResponse = { impact: await batchImpact(id) };
+    return body;
+  });
+
+  app.delete('/admin/batches/:id', adminOnly, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    if (!(await prisma.batch.findUnique({ where: { id } }))) {
+      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Batch not found' } });
+    }
+    const body: DeletionResponse = { deleted: true, impact: await deleteBatch(id, request.log) };
     return body;
   });
 
@@ -1471,9 +1495,9 @@ async function createCylinders(
   });
   if (cleared.count > 0) {
     changes.push({
-      field: 'Initialization',
-      from: 'Initialized',
-      to: 'Must be re-initialized — cylinders were added',
+      field: 'Activation',
+      from: 'Activated',
+      to: 'Must be activated again — cylinders were added',
     });
   }
   return serials;

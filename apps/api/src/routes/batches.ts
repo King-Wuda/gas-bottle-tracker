@@ -53,7 +53,10 @@ export function qrSheetEmail(args: {
   to: string;
   batchId: string;
   projectNumber: string;
+  /** The CLIENT's name — "McCains". */
   siteName: string;
+  /** The site — "Durban". */
+  siteLocation: string;
   lines: { quantity: number; gasTypeName: string }[];
   serials: string[];
   resend: boolean;
@@ -69,7 +72,7 @@ export function qrSheetEmail(args: {
       `${args.resend ? '[Resent] ' : ''}QR codes for batch ${args.batchId} — ` +
       `project ${args.projectNumber}`,
     bodyText:
-      `${total} cylinder(s) logged for site "${args.siteName}": ${contents}.\n` +
+      `${total} cylinder(s) logged for ${args.siteName} at ${args.siteLocation}: ${contents}.\n` +
       range +
       `The attached sheet has one label per cylinder, each printed with the batch's ` +
       `details for physical tagging.`,
@@ -288,6 +291,7 @@ export async function batchRoutes(app: FastifyInstance): Promise<void> {
               batchId: batch.id,
               projectNumber: project.projectNumber,
               siteName: site.client.name,
+              siteLocation: site.location,
               lines: resolved,
               serials: allSerials,
               resend: false,
@@ -484,6 +488,7 @@ export async function batchRoutes(app: FastifyInstance): Promise<void> {
             batchId: batch.id,
             projectNumber: batch.project.projectNumber,
             siteName: batch.site.client.name,
+            siteLocation: batch.site.location,
             lines: batch.lines.map((l) => ({
               quantity: l.quantity,
               gasTypeName: l.gasType.name,

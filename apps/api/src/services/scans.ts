@@ -132,7 +132,7 @@ export async function resolveScans(
           reject(
             serialCode,
             'NOT_INITIALIZED',
-            'This batch has not been initialized yet. Scan it in first, from New → Initialize a batch.',
+            'This batch has not been activated yet. Scan all its bottles first (Scan bottles → Activate).',
           ),
         );
       }

@@ -214,6 +214,15 @@ async function filePathsFor(db: Tx | typeof prisma, batchIds: string[]): Promise
  * Sites are NOT counted here, and that is the point of the restructure — they belong
  * to the client, are shared by every project for them, and outlive any one job.
  */
+/**
+ * One delivery, on its own. The project, the client and the client's sites all stay:
+ * this is for a batch that was booked in wrong and has to be redone, not for a job
+ * that is over.
+ */
+export async function batchImpact(batchId: string): Promise<DeletionImpact> {
+  return impactOfBatches([batchId]);
+}
+
 export async function projectImpact(projectId: string): Promise<DeletionImpact> {
   return add(await impactOfBatches(await batchIdsFor({ projectId })), { projects: 1 });
 }
@@ -367,6 +376,23 @@ export async function deleteSite(siteId: string, log?: FastifyBaseLogger): Promi
 
   const removed = await deleteFiles(paths);
   log?.warn({ siteId, impact, filesRemoved: removed }, 'admin deleted a location');
+  return impact;
+}
+
+/**
+ * Remove one batch and everything it holds — its cylinders, their movement log, every
+ * transfer, return and activation, the photos and signatures, and its queued emails.
+ * Nothing outside the batch is touched: the project it was booked under, the client
+ * and the sites all survive, so the batch can simply be booked in again.
+ */
+export async function deleteBatch(
+  batchId: string,
+  log?: FastifyBaseLogger,
+): Promise<DeletionImpact> {
+  const impact = await batchImpact(batchId);
+  const paths = await prisma.$transaction((tx) => purgeBatches(tx, [batchId]), TX_OPTIONS);
+  const removed = await deleteFiles(paths);
+  log?.warn({ batchId, impact, filesRemoved: removed }, 'admin deleted a batch');
   return impact;
 }
 

@@ -84,7 +84,7 @@ export default function EventDetail() {
         <Row label="When" value={formatBatchDate(event.at)} />
         <Row label="By" value={event.userName} />
         <Row label="Project" value={event.projectNumber} />
-        <Row label="Site" value={event.siteName} />
+        <Row label="Client" value={event.siteName} />
         <Row label="Batch holds" value={event.contents} />
         {event.destinationName ? <Row label="Destination" value={event.destinationName} /> : null}
         {event.driverName ? (

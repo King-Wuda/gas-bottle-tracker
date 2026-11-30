@@ -19,6 +19,7 @@ import { adminRoutes } from './routes/admin.js';
 import { storesRoutes } from './routes/stores.js';
 import { driverRoutes } from './routes/drivers.js';
 import { batchCageRoutes } from './routes/batchCages.js';
+import { scanIndexRoutes } from './routes/scanIndex.js';
 
 /**
  * Builds the Fastify instance without listening. Tests import this and call
@@ -74,6 +75,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(storesRoutes);
   await app.register(driverRoutes);
   await app.register(batchCageRoutes);
+  await app.register(scanIndexRoutes);
 
   // Optional: serve the Expo web export from this same origin under /app.
   // Off by default (tests and production API deployments don't want it). Enabling it

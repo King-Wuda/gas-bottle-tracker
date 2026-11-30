@@ -1,11 +1,4 @@
-import type {
-  CachedBatch,
-  CachedCylinder,
-  CachedDriver,
-  CachedSite,
-  OutboxRecord,
-  Store,
-} from './store';
+import type { CachedDriver, OutboxRecord, ScanIndex, Store } from './store';
 
 /**
  * Web-only stand-in for the SQLite store.
@@ -17,9 +10,7 @@ import type {
  */
 export function createMemoryStore(): Store {
   const outbox = new Map<string, OutboxRecord>();
-  const batches = new Map<string, CachedBatch>();
-  const cylinders = new Map<string, CachedCylinder[]>();
-  const sites = new Map<string, CachedSite>();
+  let scanIndex: ScanIndex | null = null;
   let drivers: CachedDriver[] = [];
 
   const byCreated = (a: OutboxRecord, b: OutboxRecord) => a.createdAt - b.createdAt;
@@ -99,26 +90,13 @@ export function createMemoryStore(): Store {
       for (const [id, row] of outbox) if (row.status === 'done') outbox.delete(id);
     },
 
-    async cacheBatch(batch, cyls, siteRows) {
-      batches.set(batch.id, batch);
-      cylinders.set(batch.id, [...cyls]);
-      for (const s of siteRows) sites.set(s.id, s);
+    async cacheScanIndex(index) {
+      // A copy, so a caller mutating what it passed cannot reach into the mirror.
+      scanIndex = JSON.parse(JSON.stringify(index)) as ScanIndex;
     },
 
-    async getCachedBatch(batchId) {
-      return batches.get(batchId) ?? null;
-    },
-
-    async getCachedCylinders(batchId) {
-      return [...(cylinders.get(batchId) ?? [])].sort((a, b) =>
-        a.serialCode.localeCompare(b.serialCode, 'en', { numeric: true }),
-      );
-    },
-
-    async getCachedSites(clientId) {
-      return [...sites.values()]
-        .filter((s) => s.clientId === clientId)
-        .sort((a, b) => a.location.localeCompare(b.location));
+    async getScanIndex() {
+      return scanIndex ? (JSON.parse(JSON.stringify(scanIndex)) as ScanIndex) : null;
     },
 
     async cacheDrivers(rows) {

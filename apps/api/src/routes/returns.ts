@@ -164,7 +164,7 @@ export async function returnRoutes(app: FastifyInstance): Promise<void> {
           error: {
             code: 'BATCH_NOT_INITIALIZED',
             message:
-              'This batch has not been initialized. Scan it in first (New → Initialize a batch) ' +
+              'This batch has not been activated. Scan all its bottles first (Scan bottles → Activate) ' +
               'so its labels are on record before anything is returned.',
           },
         });

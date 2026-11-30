@@ -892,6 +892,88 @@ describe('DELETE /admin/projects/:id', () => {
   });
 });
 
+describe('DELETE /admin/batches/:id', () => {
+  /** A batch booked in wrong is redone — the job it was booked under must survive it. */
+  it('destroys one batch and its trail, leaving the project, client and sites', async () => {
+    const { projectId, clientId, batchId, sites } = await makeClient({ quantity: 2 });
+
+    // A second batch on the same project, which must be left exactly as it is.
+    const other = await app.inject({
+      method: 'POST',
+      url: '/batches',
+      headers: bearer(techToken),
+      payload: {
+        projectId,
+        siteId: sites[0]!.id,
+        clientRequestId: randomUUID(),
+        lines: [
+          {
+            gasTypeId: nitrogenId,
+            supplierId: await supplierForGas(nitrogenId),
+            quantity: 1,
+            initialDeliveryPoint: 'STORES',
+          },
+        ],
+      },
+    });
+    expect(other.statusCode).toBe(201);
+    const otherId = other.json().batch.id as string;
+
+    const impact = await app.inject({
+      method: 'GET',
+      url: `/admin/batches/${batchId}/impact`,
+      headers: bearer(adminToken),
+    });
+    expect(impact.statusCode).toBe(200);
+    expect(impact.json().impact).toMatchObject({
+      projects: 0,
+      sites: 0,
+      batches: 1,
+      cylinders: 2,
+      initializations: 1,
+    });
+
+    const res = await app.inject({
+      method: 'DELETE',
+      url: `/admin/batches/${batchId}`,
+      headers: bearer(adminToken),
+    });
+    expect(res.statusCode).toBe(200);
+
+    expect(await prisma.batch.count({ where: { id: batchId } })).toBe(0);
+    expect(await prisma.cylinder.count({ where: { batchId } })).toBe(0);
+    expect(await prisma.batchInitialization.count({ where: { batchId } })).toBe(0);
+    expect(await prisma.batchPhoto.count({ where: { batchId } })).toBe(0);
+    expect(await prisma.project.count({ where: { id: projectId } })).toBe(1);
+    expect(await prisma.batch.count({ where: { id: otherId } })).toBe(1);
+    expect(await prisma.cylinder.count({ where: { batchId: otherId } })).toBe(1);
+    expect(await prisma.client.count({ where: { id: clientId } })).toBe(1);
+    expect(await prisma.site.count({ where: { clientId } })).toBe(1);
+  });
+
+  it('is refused for anyone but a project manager', async () => {
+    const { batchId } = await makeClient({ quantity: 1 });
+    for (const token of [techToken, storesToken]) {
+      const res = await app.inject({
+        method: 'DELETE',
+        url: `/admin/batches/${batchId}`,
+        headers: bearer(token),
+      });
+      expect(res.statusCode).toBe(403);
+    }
+    expect(await prisma.batch.count({ where: { id: batchId } })).toBe(1);
+  });
+
+  it('answers 404 for a batch that does not exist', async () => {
+    const res = await app.inject({
+      method: 'DELETE',
+      url: '/admin/batches/nope',
+      headers: bearer(adminToken),
+    });
+    expect(res.statusCode).toBe(404);
+  });
+});
+
 describe('DELETE /admin/project-managers/:id', () => {
   const makePm = async (name: string) => {
     const res = await app.inject({

@@ -124,7 +124,8 @@ export default function BatchDetail() {
         <Row label="Created" value={formatBatchDate(batch.createdAt)} />
         <Row label="Project manager" value={batch.projectManagerName} />
         <Row label="Manager email" value={batch.projectManagerEmail} />
-        <Row label="Site" value={`${batch.siteName} — ${batch.siteLocation}`} />
+        <Row label="Client" value={batch.siteName} />
+        <Row label="Site" value={batch.siteLocation} />
         <Row label="Quantity" value={`${batch.quantity} cylinder(s)`} />
         <Row
           label="Where they are"
@@ -166,7 +167,7 @@ export default function BatchDetail() {
           </Text>
           <Text style={styles.hint}>
             Nothing in this batch can be transferred or returned until every label has been scanned
-            back off its cylinder. Start that from New → Initialize a batch.
+            back off its cylinder. Do that on Scan bottles → Activate.
           </Text>
         </Card>
       ) : null}
@@ -183,6 +184,7 @@ export default function BatchDetail() {
             siteId: batch.siteId,
             projectNumber: batch.projectNumber,
             siteName: batch.siteName,
+            projectManagerId: null,
           });
           router.push('/new/line-items');
         }}
@@ -207,7 +209,7 @@ export default function BatchDetail() {
       <Card>
         <Text style={{ fontWeight: '700' }}>Movement</Text>
         <Row
-          label="Initialized"
+          label="Activated"
           value={batch.initializedAt ? formatBatchDate(batch.initializedAt) : 'Not yet'}
         />
         <Row

@@ -544,7 +544,7 @@ describe('admin corrections and the initialization flag', () => {
       where: { batchId },
       orderBy: { createdAt: 'desc' },
     });
-    expect(JSON.stringify(amendment.changes)).toContain('re-initialized');
+    expect(JSON.stringify(amendment.changes)).toContain('activated again');
   });
 });
 

@@ -19,12 +19,14 @@ place is what makes offline systems either useless or corrupt.
 web needs a wasm asset plus cross-origin-isolation headers that the API's static
 `/app` mount does not send. Web is a demo surface, Android is the field target.
 
-**1. The batch mirror** (`cached_batch`, `cached_cylinder`, `cached_site`).
-Written when a technician selects a batch — while they still have signal. The
-scanner then answers "does this serial belong to this batch?" with no round trip.
-Re-caching **replaces** a batch's cylinder list rather than merging it: a cylinder
-the server no longer reports must disappear locally, or the scanner would go on
-accepting a serial that has left the batch.
+**1. The scan index** (`cached_scan_index`, one JSON row of `GET /scan-index`).
+Every live cylinder with its batch, project, client and site. Fetched each time the
+Scan bottles page opens with signal, so the scanner can answer "whose bottle is this,
+and where is it?" with no round trip. Re-caching **replaces** the whole index rather
+than merging it: a cylinder the server no longer reports (returned to the supplier)
+must disappear locally, or the scanner would go on accepting it. Submissions are
+applied to the mirror as they are queued (`applyPlan`), so a second round of scanning
+before signal returns sees the bottles where they now are.
 
 **2. The outbox** (`outbox`). Every field mutation is written here _before_ it is
 POSTed. If the app dies between the two, the work is already durable.
@@ -37,7 +39,7 @@ scan → destination → [outbox row written] → POST → settle
 
 ## Idempotency: the key is the row id
 
-`outbox.id` **is** the request's `clientRequestId` — for transfers (`kind: 'transfer'`) and returns (`kind: 'return'`) alike. It is minted once, at enqueue,
+`outbox.id` **is** the request's `clientRequestId` — for transfers (`kind: 'transfer'`), returns (`kind: 'return'`) and activations (`kind: 'initialize'`) alike. One Scan bottles submission covering three batches is three rows with three keys. It is minted once, at enqueue,
 where the intent is formed — never per attempt.
 
 This is the single most important rule in this file, and it was violated once

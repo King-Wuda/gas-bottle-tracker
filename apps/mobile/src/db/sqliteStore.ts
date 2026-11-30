@@ -1,12 +1,5 @@
 import * as SQLite from 'expo-sqlite';
-import type {
-  CachedBatch,
-  CachedCylinder,
-  CachedDriver,
-  CachedSite,
-  OutboxRecord,
-  Store,
-} from './store';
+import type { CachedDriver, OutboxRecord, ScanIndex, Store } from './store';
 
 /**
  * Bumped whenever a **cache** table changes shape.
@@ -16,8 +9,8 @@ import type {
  * and every cacheBatch() would fail at runtime — on device only, invisibly to the web
  * build, whose store is in-memory and therefore always "migrated".
  *
- * Dropping is safe for exactly these two tables and no others: they are a read mirror
- * of the server, refetched whenever a batch is picked. The `outbox` is NOT dropped —
+ * Dropping is safe for the cache tables and no others: they are a read mirror of the
+ * server, refetched whenever the Scan bottles screen opens with signal. The `outbox` is NOT dropped —
  * it holds field work that has not reached the server yet, and losing it would lose
  * the transfer someone recorded in a dead spot.
  */
@@ -28,13 +21,18 @@ import type {
 // 4: cached_cylinder gained gas_type_id and delivery_point, so a transfer back to
 // stores can name a cage per gas (the API takes ids, not names) and an initialization
 // knows which gases went into stores — both with no signal.
-const CACHE_SCHEMA_VERSION = 4;
+// 5: the per-batch mirror (cached_batch / cached_cylinder / cached_site) was replaced
+// by one scan index of every live cylinder, held as a single JSON row, because the
+// Scan bottles screen accepts bottles from any batch rather than one picked up front.
+// The old tables are dropped here and not recreated.
+const CACHE_SCHEMA_VERSION = 5;
 
 const DROP_STALE_CACHE = `
 DROP TABLE IF EXISTS cached_batch;
 DROP TABLE IF EXISTS cached_cylinder;
 DROP TABLE IF EXISTS cached_site;
 DROP TABLE IF EXISTS cached_driver;
+DROP TABLE IF EXISTS cached_scan_index;
 `;
 
 const SCHEMA = `
@@ -59,33 +57,15 @@ CREATE TABLE IF NOT EXISTS outbox (
 );
 CREATE INDEX IF NOT EXISTS outbox_pending ON outbox (status, next_attempt_at);
 
-CREATE TABLE IF NOT EXISTS cached_batch (
-  id                    TEXT PRIMARY KEY,
-  project_id            TEXT NOT NULL,
-  project_number        TEXT NOT NULL,
-  site_id               TEXT NOT NULL,
-  contents              TEXT NOT NULL,
-  project_manager_id    TEXT NOT NULL,
-  project_manager_name  TEXT NOT NULL,
-  status                TEXT NOT NULL,
-  cached_at             INTEGER NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS cached_cylinder (
-  serial_code     TEXT PRIMARY KEY,
-  batch_id        TEXT NOT NULL,
-  gas_type_name   TEXT NOT NULL DEFAULT '',
-  gas_type_id     TEXT NOT NULL DEFAULT '',
-  delivery_point  TEXT NOT NULL DEFAULT 'STORES',
-  status          TEXT NOT NULL,
-  current_site_id TEXT
-);
-CREATE INDEX IF NOT EXISTS cached_cylinder_batch ON cached_cylinder (batch_id);
-
-CREATE TABLE IF NOT EXISTS cached_site (
-  id        TEXT PRIMARY KEY,
-  client_id TEXT NOT NULL,
-  location  TEXT NOT NULL
+-- The scan index: every live cylinder with its batch, project, client and site, as
+-- one JSON document (GET /scan-index). One row, id = 1, replaced wholesale — the
+-- scanner only ever reads the whole thing into memory, so columns would buy nothing
+-- but a migration every time the shape changes. A shape change still needs
+-- CACHE_SCHEMA_VERSION bumped, so a stale document is dropped rather than misread.
+CREATE TABLE IF NOT EXISTS cached_scan_index (
+  id        INTEGER PRIMARY KEY CHECK (id = 1),
+  payload   TEXT NOT NULL,
+  cached_at INTEGER NOT NULL
 );
 
 -- The driver profiles, for the sign-off picker with no signal. A NEW table, so
@@ -226,112 +206,24 @@ export async function createSqliteStore(): Promise<Store> {
       await db.runAsync(`DELETE FROM outbox WHERE status = 'done'`);
     },
 
-    async cacheBatch(batch: CachedBatch, cylinders: CachedCylinder[], sites: CachedSite[]) {
-      await db.withTransactionAsync(async () => {
-        await db.runAsync(
-          `INSERT OR REPLACE INTO cached_batch
-             (id, project_id, project_number, site_id, contents,
-              project_manager_id, project_manager_name, status, cached_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            batch.id,
-            batch.projectId,
-            batch.projectNumber,
-            batch.siteId,
-            batch.contents,
-            batch.projectManagerId,
-            batch.projectManagerName,
-            batch.status,
-            batch.cachedAt,
-          ],
-        );
-        // Replace wholesale: a cylinder dropped from the server's list is gone, and
-        // a stale row would let the scanner accept a serial that no longer belongs.
-        await db.runAsync('DELETE FROM cached_cylinder WHERE batch_id = ?', [batch.id]);
-        for (const c of cylinders) {
-          await db.runAsync(
-            `INSERT OR REPLACE INTO cached_cylinder
-               (serial_code, batch_id, gas_type_name, gas_type_id, delivery_point,
-                status, current_site_id)
-             VALUES (?, ?, ?, ?, ?, ?, ?)`,
-            [
-              c.serialCode,
-              c.batchId,
-              c.gasTypeName,
-              c.gasTypeId,
-              c.deliveryPoint,
-              c.status,
-              c.currentSiteId,
-            ],
-          );
-        }
-        for (const s of sites) {
-          await db.runAsync(
-            `INSERT OR REPLACE INTO cached_site (id, client_id, location) VALUES (?, ?, ?)`,
-            [s.id, s.clientId, s.location],
-          );
-        }
-      });
+    async cacheScanIndex(index: ScanIndex) {
+      await db.runAsync(
+        'INSERT OR REPLACE INTO cached_scan_index (id, payload, cached_at) VALUES (1, ?, ?)',
+        [JSON.stringify(index), Date.now()],
+      );
     },
 
-    async getCachedBatch(batchId) {
-      const row = await db.getFirstAsync<{
-        id: string;
-        project_id: string;
-        project_number: string;
-        site_id: string;
-        contents: string;
-        project_manager_id: string;
-        project_manager_name: string;
-        status: string;
-        cached_at: number;
-      }>('SELECT * FROM cached_batch WHERE id = ?', [batchId]);
+    async getScanIndex() {
+      const row = await db.getFirstAsync<{ payload: string }>(
+        'SELECT payload FROM cached_scan_index WHERE id = 1',
+      );
       if (!row) return null;
-      return {
-        id: row.id,
-        projectId: row.project_id,
-        projectNumber: row.project_number,
-        siteId: row.site_id,
-        contents: row.contents,
-        projectManagerId: row.project_manager_id,
-        projectManagerName: row.project_manager_name,
-        status: row.status,
-        cachedAt: row.cached_at,
-      };
-    },
-
-    async getCachedCylinders(batchId) {
-      const rows = await db.getAllAsync<{
-        serial_code: string;
-        batch_id: string;
-        gas_type_name: string;
-        gas_type_id: string;
-        delivery_point: string;
-        status: string;
-        current_site_id: string | null;
-      }>('SELECT * FROM cached_cylinder WHERE batch_id = ? ORDER BY serial_code ASC', [batchId]);
-      return rows.map((r) => ({
-        serialCode: r.serial_code,
-        batchId: r.batch_id,
-        gasTypeName: r.gas_type_name,
-        gasTypeId: r.gas_type_id,
-        deliveryPoint: r.delivery_point === 'SITE' ? ('SITE' as const) : ('STORES' as const),
-        status: r.status,
-        currentSiteId: r.current_site_id,
-      }));
-    },
-
-    async getCachedSites(clientId) {
-      const rows = await db.getAllAsync<{
-        id: string;
-        client_id: string;
-        location: string;
-      }>('SELECT * FROM cached_site WHERE client_id = ? ORDER BY location ASC', [clientId]);
-      return rows.map((r) => ({
-        id: r.id,
-        clientId: r.client_id,
-        location: r.location,
-      }));
+      try {
+        return JSON.parse(row.payload) as ScanIndex;
+      } catch {
+        // A corrupt mirror is no mirror: the screen refetches when it has signal.
+        return null;
+      }
     },
 
     async cacheDrivers(rows: CachedDriver[]) {

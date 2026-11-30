@@ -1,11 +1,13 @@
+import type { ScanIndexCylinder, ScanIndexResponse } from '@gct/shared';
+
 /**
  * Local persistence contract for offline work.
  *
  * Two things live here:
  *  - the **outbox**: mutations captured in the field and flushed when the network
- *    comes back (Workflow B and, from M4, Workflow C);
- *  - a **read mirror** of the batch being worked on, so the scanner can validate a
- *    serial with no connectivity at all.
+ *    comes back (transfers, returns and activations);
+ *  - a **read mirror** of every live cylinder (the scan index), so the scanner can
+ *    look a serial up with no connectivity at all.
  *
  * The interface is domain-level rather than SQL so the web build can back it with
  * memory (see `memoryStore.ts`) while Android uses SQLite.
@@ -48,44 +50,16 @@ export interface OutboxRecord {
   updatedAt: number;
 }
 
-export interface CachedBatch {
-  id: string;
-  projectId: string;
-  projectNumber: string;
-  siteId: string;
-  /** "7 × Nitrogen, 4 × Argon" — a batch is no longer one gas, so the mirror carries
-   *  the summary rather than a single gas/supplier pair it could not represent. */
-  contents: string;
-  /** The manager the batch is currently addressed to, so the transfer screen can
-   *  show who it is being handed over from with no signal. */
-  projectManagerId: string;
-  projectManagerName: string;
-  status: string;
-  cachedAt: number;
-}
+/**
+ * The scanner's lookup table, mirrored from `GET /scan-index`: every live cylinder,
+ * with the batch, project, client and site it belongs to. A QR label carries only the
+ * serial, so this is what lets the one-page Scan bottles screen say whose bottle it
+ * is — with no signal.
+ */
+export type ScanIndex = ScanIndexResponse;
 
-export interface CachedCylinder {
-  serialCode: string;
-  batchId: string;
-  /** Which gas this particular cylinder is. The scan checklist groups by it, which
-   *  only became necessary once one batch could hold several. */
-  gasTypeName: string;
-  /** The gas's id — what a cage choice is keyed by on the server. */
-  gasTypeId: string;
-  /** Where the cylinder's line was delivered: an initialization puts the STORES ones
-   *  into a cage, while SITE ones are physically out on site already. */
-  deliveryPoint: 'STORES' | 'SITE';
-  status: string;
-  currentSiteId: string | null;
-}
-
-export interface CachedSite {
-  id: string;
-  /** Sites hang off the CLIENT now, so this is what scopes the offline lookup. */
-  clientId: string;
-  /** The place — "Durban". The client carries the name. */
-  location: string;
-}
+/** One cylinder as the mirror holds it. */
+export type CachedCylinder = ScanIndexCylinder;
 
 /** A driver profile as the sign-off picker needs it, with no signal. */
 export interface CachedDriver {
@@ -125,10 +99,10 @@ export interface Store {
   discardOutbox(id: string): Promise<void>;
   clearSettled(): Promise<void>;
 
-  cacheBatch(batch: CachedBatch, cylinders: CachedCylinder[], sites: CachedSite[]): Promise<void>;
-  getCachedBatch(batchId: string): Promise<CachedBatch | null>;
-  getCachedCylinders(batchId: string): Promise<CachedCylinder[]>;
-  getCachedSites(clientId: string): Promise<CachedSite[]>;
+  /** Replace the whole mirror — a bottle missing from the server's list is gone. */
+  cacheScanIndex(index: ScanIndex): Promise<void>;
+  /** Null until the first successful fetch on this device. */
+  getScanIndex(): Promise<ScanIndex | null>;
   /** Replace the whole driver list — the server's active profiles, as last fetched. */
   cacheDrivers(drivers: CachedDriver[]): Promise<void>;
   getCachedDrivers(): Promise<CachedDriver[]>;
