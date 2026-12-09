@@ -165,7 +165,8 @@ When bottles go to site, come back to stores or go back to the supplier without 
 scanned (no time, labels unreadable until they are back in stores), a manager records
 it afterwards from **Bypass** (dashboard tile, or "Bypass — record an unscanned move" on
 the batch page): `app/bypass/` — pick the batch, choose what happened, TICK the bottles,
-give the date/time it happened and why it was not scanned, and name the driver.
+pick the DAY it happened (`ui/DatePicker.tsx`, no time) and why it was not scanned, and
+name the driver.
 
 - **It is not a separate endpoint.** It is the same `POST /transfers` / `POST /returns`,
   built by the same `buildMutation` (`src/scan/mutation.ts`, shared with Scan bottles)
@@ -177,6 +178,14 @@ give the date/time it happened and why it was not scanned, and name the driver.
   as `photoOverridden`). The driver is still required. `occurredAt` becomes each movement
   event's `deviceAt`; it may not be in the future or before the batch was booked in
   (`services/bypass.ts`). Who may: `canOverrideEvidence` — it is nothing but an override.
+- **Recorded to the day.** The app sends now for today and local midday for an earlier
+  day (`occurredAtFor`); the server judges "before the batch" by calendar date in
+  `SERIAL_YEAR_TZ` and moves a moment earlier on the booking-in day up to booking-in.
+  Emails, the delivery note and History show the day only (`formatDay`).
+- **The date picker is ours, in plain RN** (`ui/DatePicker.tsx`, math in `ui/calendar.ts`):
+  `@react-native-community/datetimepicker` has no web implementation, so it would not
+  exist on the surface this app is tested on. Its floor is the batch's `createdAt`
+  from the scan index.
 - **It is marked everywhere it is read**: `bypass` on the transfer/return DTOs and on
   every History event, a "BYPASS" block and subject tag on the email, and "Not signed —
   recorded after the fact" with the reason on the delivery note.
@@ -250,7 +259,8 @@ records a `BatchAmendment`. Every other correction stays on the project managers
 Correct batch.
 
 The scan index carries `gasTypeId` and `deliveryPoint` per cylinder for this, offline
-— `CACHE_SCHEMA_VERSION` 5.
+— `CACHE_SCHEMA_VERSION` 5. (6 added each batch's `createdAt`, the floor of Bypass's
+date picker.)
 
 ## QR labels: eight to an A4 sheet, 5 mm apart
 

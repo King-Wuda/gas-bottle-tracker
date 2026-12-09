@@ -80,6 +80,7 @@ export async function scanIndexRoutes(app: FastifyInstance): Promise<void> {
           ),
           projectManagerId: b.projectManagerId,
           projectManagerName: b.projectManager.name,
+          createdAt: b.createdAt.toISOString(),
         })),
         cylinders: cylinders.map((c) => {
           const line = lineById.get(c.batchLineId);

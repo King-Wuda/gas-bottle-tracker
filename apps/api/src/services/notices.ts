@@ -1,3 +1,5 @@
+import { formatDay } from '@gct/shared';
+import { env } from '../env.js';
 import type { Prisma } from '../db.js';
 
 /**
@@ -68,7 +70,7 @@ export async function transferNotice(
           '',
           'BYPASS — recorded after the fact. None of these cylinders were scanned and',
           'the driver did not sign.',
-          `  Happened:   ${stamp(t.occurredAt)}`,
+          `  Happened:   ${formatDay(t.occurredAt, env().SERIAL_YEAR_TZ)}`,
           `  Why:        ${t.bypassReason}`,
         ]
       : [];

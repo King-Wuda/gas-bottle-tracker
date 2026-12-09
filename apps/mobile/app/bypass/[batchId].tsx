@@ -8,8 +8,7 @@ import {
   BYPASS_ACTIONS,
   batchCylinders,
   cannotPick,
-  localDateAndTime,
-  parseOccurredAt,
+  occurredAtFor,
   planBypass,
   type BypassAction,
 } from '../../src/bypass/plan';
@@ -36,7 +35,9 @@ import {
   styles as base,
 } from '../../src/ui/components';
 import { confirmAction } from '../../src/ui/confirm';
+import { isoDay, longDay } from '../../src/ui/calendar';
 import { SegmentedToggle, Select } from '../../src/ui/controls';
+import { DatePicker } from '../../src/ui/DatePicker';
 import { space, type } from '../../src/ui/theme';
 
 /**
@@ -100,11 +101,13 @@ export default function BypassBatch() {
     });
 
   // ---- when and why ----
-  const [initial] = useState(() => localDateAndTime(new Date()));
-  const [date, setDate] = useState(initial.date);
-  const [time, setTime] = useState(initial.time);
+  // Recorded to the day; the time is not asked for (see `occurredAtFor`).
+  const [today] = useState(() => isoDay(new Date()));
+  const [day, setDay] = useState(today);
   const [reason, setReason] = useState('');
-  const when = parseOccurredAt(date, time);
+  // The day it was booked in, in this phone's calendar: the picker's first day.
+  const bookedIn = batch ? isoDay(new Date(batch.createdAt)) : undefined;
+  const when = occurredAtFor(day, new Date(), bookedIn);
   const bypass = when.ok
     ? bypassSchema.safeParse({ occurredAt: when.at.toISOString(), reason })
     : null;
@@ -139,7 +142,7 @@ export default function BypassBatch() {
   const submit = async () => {
     if (blocker || !index || !bypass?.success || !when.ok) return;
     const ok = await confirmAction(
-      `Record ${selected.length} bottle(s) as ${verb} on ${date} at ${time}, without a scan? ` +
+      `Record ${selected.length} bottle(s) as ${verb} on ${longDay(day)}, without a scan? ` +
         'It is recorded as your override and emailed to the project manager and stores.',
       'Record a bypass',
     );
@@ -265,28 +268,14 @@ export default function BypassBatch() {
 
       <Card>
         <Text style={type.heading}>When did it happen?</Text>
-        <View style={s.when}>
-          <View style={s.whenField}>
-            <Field
-              label="Date"
-              value={date}
-              onChangeText={setDate}
-              placeholder="YYYY-MM-DD"
-              autoCorrect={false}
-              editable={!submitting}
-            />
-          </View>
-          <View style={s.whenField}>
-            <Field
-              label="Time"
-              value={time}
-              onChangeText={setTime}
-              placeholder="HH:MM"
-              autoCorrect={false}
-              editable={!submitting}
-            />
-          </View>
-        </View>
+        <DatePicker
+          label="Day"
+          value={day}
+          onChange={setDay}
+          min={bookedIn}
+          max={today}
+          disabled={submitting}
+        />
         {!when.ok ? <ErrorText>{when.reason}</ErrorText> : null}
         <Field
           label="Why were they not scanned?"
@@ -357,6 +346,4 @@ export default function BypassBatch() {
 const s = StyleSheet.create({
   headRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   buttons: { flexDirection: 'row', gap: space.sm },
-  when: { flexDirection: 'row', gap: space.md },
-  whenField: { flex: 1 },
 });

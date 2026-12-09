@@ -1,12 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { ScanIndexResponse } from '@gct/shared';
-import {
-  batchCylinders,
-  cannotPick,
-  localDateAndTime,
-  parseOccurredAt,
-  planBypass,
-} from '../src/bypass/plan';
+import { batchCylinders, cannotPick, occurredAtFor, planBypass } from '../src/bypass/plan';
 import { buildLookup } from '../src/scan/session';
 import { buildMutation } from '../src/scan/mutation';
 
@@ -24,6 +18,7 @@ const index: ScanIndexResponse = {
       contents: '3 × Nitrogen',
       projectManagerId: 'pm',
       projectManagerName: 'PM',
+      createdAt: '2026-12-01T08:00:00.000Z',
     },
   ],
   cylinders: [
@@ -106,21 +101,17 @@ describe('bypass', () => {
     expect(row.label).toContain('(bypass)');
   });
 
-  it('reads the typed date and time in local time, and refuses the future', () => {
-    const now = new Date(2026, 11, 9, 12, 0);
-    const ok = parseOccurredAt('2026-12-09', '07:45', now);
-    expect(ok.ok && ok.at.getTime()).toBe(new Date(2026, 11, 9, 7, 45).getTime());
-
-    expect(parseOccurredAt('2026-12-09', '18:00', now)).toMatchObject({ ok: false });
-    expect(parseOccurredAt('2026-02-31', '07:45', now)).toEqual({
-      ok: false,
-      reason: 'That date does not exist',
+  it('turns the picked day into a moment: now for today, midday before that', () => {
+    const now = new Date(2026, 11, 9, 8, 15);
+    expect(occurredAtFor('2026-12-09', now)).toEqual({ ok: true, at: now });
+    expect(occurredAtFor('2026-12-07', now)).toEqual({
+      ok: true,
+      at: new Date(2026, 11, 7, 12, 0),
     });
-    expect(parseOccurredAt('9 Dec', '07:45', now)).toMatchObject({ ok: false });
-    expect(parseOccurredAt('2026-12-09', '25:00', now)).toMatchObject({ ok: false });
-
-    // What the form starts on round-trips.
-    const { date, time } = localDateAndTime(new Date(2026, 0, 5, 9, 3));
-    expect([date, time]).toEqual(['2026-01-05', '09:03']);
+    expect(occurredAtFor('2026-12-10', now)).toMatchObject({ ok: false });
+    expect(occurredAtFor('2026-02-31', now)).toMatchObject({ ok: false });
+    // Not before the batch was booked in.
+    expect(occurredAtFor('2026-12-03', now, '2026-12-05')).toMatchObject({ ok: false });
+    expect(occurredAtFor('2026-12-05', now, '2026-12-05')).toMatchObject({ ok: true });
   });
 });

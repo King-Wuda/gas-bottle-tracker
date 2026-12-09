@@ -18,6 +18,7 @@ import {
   CageCheckError,
   checkCages,
 } from '../services/cages.js';
+import { env } from '../env.js';
 import { checkBypass } from '../services/bypass.js';
 import { copyToStoresManagers, transferNotice } from '../services/notices.js';
 
@@ -202,6 +203,7 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
         role: request.user.role,
         kind: 'transfer',
         batchCreatedAt: batch.createdAt,
+        timeZone: env().SERIAL_YEAR_TZ,
       });
       if (!bypass.ok) {
         return reply

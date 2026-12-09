@@ -207,6 +207,36 @@ describe('bypass — a transfer recorded after the fact', () => {
     expect(c.currentSiteId).toBeNull();
   });
 
+  it('is judged by DAY: the day before booking-in is refused, earlier that same day is moved up', async () => {
+    // A bypass is entered with a date, not a time, and the app sends midday for an
+    // earlier day — which can be before the batch was booked in on that same day.
+    const { batchId, serials } = await makeBatch(2);
+    const { createdAt } = await prisma.batch.findUniqueOrThrow({ where: { id: batchId } });
+
+    const dayBefore = await bypassTransfer(storesToken, batchId, [serials[0]!], {
+      bypass: {
+        occurredAt: new Date(createdAt.getTime() - 24 * 60 * 60 * 1000).toISOString(),
+        reason: 'Left the day before',
+      },
+    });
+    expect(dayBefore.statusCode).toBe(400);
+    expect(dayBefore.json().error.code).toBe('INVALID_OCCURRED_AT');
+
+    const sameDay = await bypassTransfer(storesToken, batchId, [serials[1]!], {
+      bypass: {
+        occurredAt: new Date(createdAt.getTime() - 1).toISOString(),
+        reason: 'Left the same morning',
+      },
+    });
+    expect(sameDay.statusCode).toBe(201);
+    // Never before the bottle existed on record.
+    expect(sameDay.json().transfer.bypass.occurredAt).toBe(createdAt.toISOString());
+    const event = await prisma.movementEvent.findFirstOrThrow({
+      where: { transferId: sameDay.json().transfer.id },
+    });
+    expect(event.deviceAt.getTime()).toBe(createdAt.getTime());
+  });
+
   it('needs a reason', async () => {
     const { batchId, serials } = await makeBatch(1);
     const res = await bypassTransfer(storesToken, batchId, serials, {

@@ -71,6 +71,7 @@ describe('scan index mirror', () => {
         contents: '2 × Nitrogen',
         projectManagerId: 'pm1',
         projectManagerName: 'T. Mashaba',
+        createdAt: '2026-11-30T08:00:00.000Z',
       },
     ],
     cylinders: serials.map((serialCode) => ({

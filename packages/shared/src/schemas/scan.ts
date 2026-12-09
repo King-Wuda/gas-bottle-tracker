@@ -27,6 +27,9 @@ export const scanIndexBatchSchema = z.object({
   contents: z.string(),
   projectManagerId: z.string(),
   projectManagerName: z.string(),
+  /** When it was booked in. A bypass cannot be dated before it, so the date picker
+   *  starts here — offline too, rather than bouncing off the server hours later. */
+  createdAt: z.string(),
 });
 export type ScanIndexBatch = z.infer<typeof scanIndexBatchSchema>;
 

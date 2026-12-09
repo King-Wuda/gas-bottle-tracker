@@ -1,3 +1,5 @@
+import { formatDay } from '@gct/shared';
+import { env } from '../env.js';
 import type { FastifyBaseLogger } from 'fastify';
 import { prisma } from '../db.js';
 import { getMailer, type MailAttachment } from './mailer/index.js';
@@ -147,7 +149,10 @@ async function buildDeliveryNote(
       returnedAt: record.createdAt,
       bypass:
         record.bypassReason !== null && record.occurredAt !== null
-          ? { occurredAt: record.occurredAt, reason: record.bypassReason }
+          ? {
+              day: formatDay(record.occurredAt, env().SERIAL_YEAR_TZ),
+              reason: record.bypassReason,
+            }
           : null,
       outstandingCount,
     },

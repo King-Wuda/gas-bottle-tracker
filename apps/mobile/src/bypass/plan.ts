@@ -1,4 +1,5 @@
-import { BYPASS_CLOCK_SKEW_MS, type ScanIndexBatch, type ScanIndexCylinder } from '@gct/shared';
+import type { ScanIndexBatch, ScanIndexCylinder } from '@gct/shared';
+import { isoDay, longDay, parseIsoDay } from '../ui/calendar';
 import {
   groupByBatch,
   planSubmissions,
@@ -13,7 +14,7 @@ import {
  * A bypass records, after the fact, a transfer or a return that happened without
  * scanning. The person picks the batch and ticks its bottles instead of scanning
  * them — their labels may not be readable again until they are back in stores — and
- * says when it happened and why. Everything after that is Scan bottles' own planning
+ * says which day it happened and why. Everything after that is Scan bottles' own planning
  * (`planSubmissions`), so a bypass and a live scan cannot disagree about what a
  * choice means.
  */
@@ -76,39 +77,31 @@ export const hasActivatedBottles = (lookup: Lookup, batch: ScanIndexBatch): bool
 
 // ------------------------------------------------------------------ when it happened
 
-const pad = (n: number) => String(n).padStart(2, '0');
-
-/** "2026-12-09" and "14:05" for a moment, in the phone's own time zone. */
-export function localDateAndTime(d: Date): { date: string; time: string } {
-  return {
-    date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
-    time: `${pad(d.getHours())}:${pad(d.getMinutes())}`,
-  };
-}
-
 /**
- * The typed date and time as an instant, read in the phone's local time zone — what
- * the person was looking at on their watch — or the reason it cannot be used.
+ * The moment sent for the day the person picked.
+ *
+ * A bypass is recorded to the DAY — nobody remembers the minute a truck left last
+ * Tuesday, and the screen does not ask. The server still stores an instant, so the
+ * app sends a nominal one: now, for today (midday may not have happened yet), and
+ * midday, for an earlier day, which keeps it on the same calendar day in any zone the
+ * business works in. The server never moves it before the batch was booked in.
  */
-export function parseOccurredAt(
-  date: string,
-  time: string,
+export function occurredAtFor(
+  day: string,
   now: Date = new Date(),
+  /** The day the batch was booked in (`YYYY-MM-DD`): nothing can have moved before it. */
+  minDay?: string,
 ): { ok: true; at: Date } | { ok: false; reason: string } {
-  const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date.trim());
-  if (!dm) return { ok: false, reason: 'Enter the date as YYYY-MM-DD' };
-  const tm = /^(\d{1,2}):(\d{2})$/.exec(time.trim());
-  if (!tm) return { ok: false, reason: 'Enter the time as HH:MM' };
-  const [y, mo, d] = [Number(dm[1]), Number(dm[2]), Number(dm[3])];
-  const [h, mi] = [Number(tm[1]), Number(tm[2])];
-  if (h > 23 || mi > 59) return { ok: false, reason: 'Enter the time as HH:MM' };
-  const at = new Date(y, mo - 1, d, h, mi, 0, 0);
-  // `new Date` rolls 31 February over into March rather than refusing it.
-  if (at.getFullYear() !== y || at.getMonth() !== mo - 1 || at.getDate() !== d) {
-    return { ok: false, reason: 'That date does not exist' };
+  const d = parseIsoDay(day);
+  if (!d) return { ok: false, reason: 'Choose the day it happened' };
+  if (minDay && day < minDay) {
+    return { ok: false, reason: `That is before the batch was booked in (${longDay(minDay)})` };
   }
-  if (at.getTime() > now.getTime() + BYPASS_CLOCK_SKEW_MS) {
+  const today = isoDay(now);
+  if (day > today) {
     return { ok: false, reason: 'That is in the future — a bypass records what already happened' };
   }
-  return { ok: true, at };
+  if (day === today) return { ok: true, at: now };
+  d.setHours(12, 0, 0, 0);
+  return { ok: true, at: d };
 }

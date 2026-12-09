@@ -3,6 +3,7 @@ import {
   canOverrideEvidence,
   createReturnRequestSchema,
   describeSouthAfricanId,
+  formatDay,
   readDriverIdRequestSchema,
   type BatchStatus,
   type CreateReturnResponse,
@@ -11,6 +12,7 @@ import {
   type ScanRejection,
 } from '@gct/shared';
 import { prisma, Prisma } from '../db.js';
+import { env } from '../env.js';
 import { checkBypass } from '../services/bypass.js';
 import { prepareDriverSignOff } from '../services/driverSignOff.js';
 import { readIdNumber } from '../services/idOcr.js';
@@ -187,6 +189,7 @@ export async function returnRoutes(app: FastifyInstance): Promise<void> {
         role: request.user.role,
         kind: 'return',
         batchCreatedAt: batch.createdAt,
+        timeZone: env().SERIAL_YEAR_TZ,
       });
       if (!bypass.ok) {
         return reply
@@ -370,7 +373,7 @@ export async function returnRoutes(app: FastifyInstance): Promise<void> {
                 (bypass.reason && bypass.occurredAt
                   ? `\nBYPASS — recorded after the fact. None of these cylinders were ` +
                     `scanned and the driver did not sign.\n` +
-                    `  Happened:   ${bypass.occurredAt.toISOString().replace('T', ' ').slice(0, 16)} UTC\n` +
+                    `  Happened:   ${formatDay(bypass.occurredAt, env().SERIAL_YEAR_TZ)}\n` +
                     `  Why:        ${bypass.reason}\n`
                   : '') +
                 `\nDriver\n` +

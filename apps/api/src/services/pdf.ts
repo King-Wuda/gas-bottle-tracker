@@ -223,11 +223,11 @@ export interface DeliveryNoteMeta {
    *  evidence somebody signs against and they are entitled to know what is missing. */
   driverIdOverridden: boolean;
   storesManagerName: string;
-  /** When it was recorded. On a bypass, `bypass.occurredAt` is when it happened. */
+  /** When it was recorded. On a bypass, `bypass.day` is when it happened. */
   returnedAt: Date;
   /** Set when the return was recorded after the fact without scanning. Printed with
    *  its reason, because the note then carries no signature. */
-  bypass: { occurredAt: Date; reason: string } | null;
+  bypass: { day: string; reason: string } | null;
   /** Cylinders from this batch still not returned — the batch is PARTIAL if > 0. */
   outstandingCount: number;
 }
@@ -293,7 +293,8 @@ export async function renderDeliveryNote(
   line('Client', meta.siteName);
   line('Contents', meta.contents);
   if (meta.bypass) {
-    line('Returned', fmt(meta.bypass.occurredAt));
+    // Recorded to the day: a bypass is entered with a date, not a time.
+    line('Returned', meta.bypass.day);
     line('Recorded', `${fmt(meta.returnedAt)} — after the fact (bypass)`);
   } else {
     line('Returned', fmt(meta.returnedAt));

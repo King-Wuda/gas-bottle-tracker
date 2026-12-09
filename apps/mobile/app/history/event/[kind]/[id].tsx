@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   BATCH_EVENT_LABELS,
   formatBatchDate,
+  formatDay,
   type BatchEventDetail,
   type BatchEventKind,
   type BatchPhotoDto,
@@ -116,7 +117,8 @@ export default function EventDetail() {
             These bottles were not scanned, and no driver signed or photo was taken. A manager
             picked them from the batch afterwards.
           </Text>
-          <Row label="Happened" value={formatBatchDate(event.bypass.occurredAt)} />
+          {/* Recorded to the day: a bypass is entered with a date, not a time. */}
+          <Row label="Happened" value={formatDay(event.bypass.occurredAt)} />
           <Row label="Recorded" value={formatBatchDate(event.at)} />
           <Row label="Why not scanned" value={event.bypass.reason} />
         </Card>
