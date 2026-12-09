@@ -29,14 +29,18 @@ export interface DriverDetails {
 }
 
 export type PreparedDriverSignOff =
-  | { ok: true; signaturePath: string; driver: DriverDetails }
+  | { ok: true; signaturePath: string | null; driver: DriverDetails }
   | { ok: false; status: number; code: string; message: string };
 
 export async function prepareDriverSignOff(args: {
   clientRequestId: string;
-  signaturePng: string;
+  /** Null only on a bypass — the request schema refuses it anywhere else. */
+  signaturePng: string | null;
   driver: DriverDetails;
 }): Promise<PreparedDriverSignOff> {
+  if (args.signaturePng === null) {
+    return { ok: true, signaturePath: null, driver: await resolveDriver(args.driver) };
+  }
   let signaturePath: string;
   try {
     signaturePath = await saveSignature(

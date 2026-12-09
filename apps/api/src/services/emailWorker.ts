@@ -145,6 +145,10 @@ async function buildDeliveryNote(
       driverIdOverridden: record.driverIdOverridden,
       storesManagerName: record.storesManager.name,
       returnedAt: record.createdAt,
+      bypass:
+        record.bypassReason !== null && record.occurredAt !== null
+          ? { occurredAt: record.occurredAt, reason: record.bypassReason }
+          : null,
       outstandingCount,
     },
     record.movementEvents.map((m) => ({
@@ -154,7 +158,7 @@ async function buildDeliveryNote(
       scannedAt: m.deviceAt,
       overridden: m.overridden,
     })),
-    await readFileAt(record.signaturePath),
+    record.signaturePath ? await readFileAt(record.signaturePath) : null,
     // Best effort. A missing or unreadable ID photo must not cost the project
     // manager the whole delivery note — the serials and the signature are what the
     // document exists for.

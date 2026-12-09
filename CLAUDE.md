@@ -159,6 +159,30 @@ a batch's remaining bottles when activating, stay the project manager's. One rul
 `canOverrideEvidence(role, kind)` in `packages/shared/src/schemas/common.ts`, gates the
 server (scan and photo overrides on all three routes) and the page.
 
+## Bypass: unscanned moves, recorded after the fact
+
+When bottles go to site, come back to stores or go back to the supplier without being
+scanned (no time, labels unreadable until they are back in stores), a manager records
+it afterwards from **Bypass** (dashboard tile, or "Bypass — record an unscanned move" on
+the batch page): `app/bypass/` — pick the batch, choose what happened, TICK the bottles,
+give the date/time it happened and why it was not scanned, and name the driver.
+
+- **It is not a separate endpoint.** It is the same `POST /transfers` / `POST /returns`,
+  built by the same `buildMutation` (`src/scan/mutation.ts`, shared with Scan bottles)
+  from the same `planSubmissions`, with every bottle in `overrideSerials` and
+  `bypass: { occurredAt, reason }` set. Same outbox (works offline), same per-batch
+  rules, emails and delivery note. Don't fork it.
+- **What a bypass relaxes**: the signature (`signaturePng` null — `ReturnRecord.signaturePath`
+  became nullable, with a CHECK that only a bypass may lack one) and the photo (recorded
+  as `photoOverridden`). The driver is still required. `occurredAt` becomes each movement
+  event's `deviceAt`; it may not be in the future or before the batch was booked in
+  (`services/bypass.ts`). Who may: `canOverrideEvidence` — it is nothing but an override.
+- **It is marked everywhere it is read**: `bypass` on the transfer/return DTOs and on
+  every History event, a "BYPASS" block and subject tag on the email, and "Not signed —
+  recorded after the fact" with the reason on the delivery note.
+- **Record it BEFORE the bottles are scanned again**: until then the system still has
+  them where they were, so a live scan would be skipped as already there.
+
 "Initialize" is now **Activate** in everything a person reads. The code, routes,
 tables and the `INITIALIZE` movement type keep the old name.
 

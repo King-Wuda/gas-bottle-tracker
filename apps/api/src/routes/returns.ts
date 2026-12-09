@@ -11,6 +11,7 @@ import {
   type ScanRejection,
 } from '@gct/shared';
 import { prisma, Prisma } from '../db.js';
+import { checkBypass } from '../services/bypass.js';
 import { prepareDriverSignOff } from '../services/driverSignOff.js';
 import { readIdNumber } from '../services/idOcr.js';
 import { preparePhoto } from '../services/photo.js';
@@ -38,6 +39,8 @@ type ReturnRow = {
   driverIdOverridden: boolean;
   storesManagerId: string;
   photoOverridden: boolean;
+  bypassReason: string | null;
+  occurredAt: Date | null;
   createdAt: Date;
   batch: { status: BatchStatus };
   movementEvents: { overridden: boolean; cylinder: { serialCode: string } }[];
@@ -91,6 +94,10 @@ export async function returnRoutes(app: FastifyInstance): Promise<void> {
     outstandingCount,
     photo: r.photo ? toPhotoDto(r.photo) : null,
     photoOverridden: r.photoOverridden,
+    bypass:
+      r.bypassReason !== null && r.occurredAt !== null
+        ? { occurredAt: r.occurredAt.toISOString(), reason: r.bypassReason }
+        : null,
   });
 
   /**
@@ -173,6 +180,20 @@ export async function returnRoutes(app: FastifyInstance): Promise<void> {
         });
       }
 
+      // A bypass: recorded after the fact, every bottle picked rather than scanned.
+      // Checked once the batch is known, because it cannot predate the batch.
+      const bypass = checkBypass({
+        bypass: input.bypass,
+        role: request.user.role,
+        kind: 'return',
+        batchCreatedAt: batch.createdAt,
+      });
+      if (!bypass.ok) {
+        return reply
+          .code(bypass.status)
+          .send({ error: { code: bypass.code, message: bypass.message } });
+      }
+
       // Who took them, and their signature, written before the transaction. See
       // services/driverSignOff.ts.
       const signOff = await prepareDriverSignOff({
@@ -197,7 +218,8 @@ export async function returnRoutes(app: FastifyInstance): Promise<void> {
       // any row is locked.
       const prepared = await preparePhoto({
         photo: input.photo,
-        photoOverride: input.photoOverride,
+        // A bypass has no photo to take; recorded as waived, as on transfers.
+        photoOverride: input.photoOverride || (bypass.occurredAt !== null && !input.photo),
         allowed: canOverrideEvidence(request.user.role, 'return'),
         userId,
         batchId: input.batchId,
@@ -246,6 +268,8 @@ export async function returnRoutes(app: FastifyInstance): Promise<void> {
                 ...signOff.driver,
                 signaturePath: signOff.signaturePath,
                 photoOverridden: prepared.overridden,
+                bypassReason: bypass.reason,
+                occurredAt: bypass.occurredAt,
                 clientRequestId: input.clientRequestId,
               },
             });
@@ -261,6 +285,7 @@ export async function returnRoutes(app: FastifyInstance): Promise<void> {
               input.batchId,
               input.scans,
               input.overrideSerials,
+              { overrideAt: bypass.occurredAt ?? undefined },
             );
             if (accepted.length === 0) throw new NoValidScansError(rejected);
 
@@ -335,18 +360,24 @@ export async function returnRoutes(app: FastifyInstance): Promise<void> {
               // have changed since it was booked in — not the project's default.
               to: batch.projectManagerEmail,
               type: 'DELIVERY_NOTE' as const,
-              subject: `Delivery note — ${claimed.length} cylinder(s) returned, project ${batch.project.projectNumber}`,
+              subject: `Delivery note${bypass.reason ? ' (bypass, after the fact)' : ''} — ${claimed.length} cylinder(s) returned, project ${batch.project.projectNumber}`,
               bodyText:
                 `${claimed.length} cylinder(s) were returned to the supplier for ` +
                 `"${batch.site.client.name}".\n` +
                 (outstanding === 0
                   ? 'This completes the batch — all cylinders are now returned.\n'
                   : `${outstanding} cylinder(s) from this batch are still outstanding.\n`) +
+                (bypass.reason && bypass.occurredAt
+                  ? `\nBYPASS — recorded after the fact. None of these cylinders were ` +
+                    `scanned and the driver did not sign.\n` +
+                    `  Happened:   ${bypass.occurredAt.toISOString().replace('T', ' ').slice(0, 16)} UTC\n` +
+                    `  Why:        ${bypass.reason}\n`
+                  : '') +
                 `\nDriver\n` +
                 `  Name:       ${signOff.driver.driverName}\n` +
                 `  Phone:      ${signOff.driver.driverPhone}\n` +
                 `  Email:      ${signOff.driver.driverEmail}\n` +
-                `\nAttached: the signed delivery note` +
+                `\nAttached: the ${bypass.reason ? '' : 'signed '}delivery note` +
                 (prepared.columns ? ' and the photo of the cylinders' : '') +
                 '.',
               payload: { returnRecordId: record.id },

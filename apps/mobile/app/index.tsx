@@ -8,6 +8,7 @@ import { useSync } from '../src/sync/SyncContext';
 import { HeaderLogo } from '../src/ui/GeaLogo';
 import {
   AdminIcon,
+  BypassIcon,
   ChevronIcon,
   HistoryIcon,
   NewBatchIcon,
@@ -17,7 +18,7 @@ import {
 } from '../src/ui/icons';
 import { colors, radius, shadow, space, type } from '../src/ui/theme';
 
-type DashboardRoute = '/new' | '/scan' | '/stores' | '/history' | '/admin';
+type DashboardRoute = '/new' | '/scan' | '/bypass' | '/stores' | '/history' | '/admin';
 
 interface Action {
   key: string;
@@ -49,6 +50,15 @@ const ACTIONS: Action[] = [
     hint: 'Full and empty cylinders, by gas and cage',
     route: '/stores',
     icon: (c) => <StoresIcon color={c} size={26} />,
+    roles: ['STORES_MANAGER', 'PROJECT_MANAGER'],
+  },
+  {
+    key: 'bypass',
+    label: 'Bypass',
+    hint: 'Record bottles that moved without being scanned',
+    route: '/bypass',
+    icon: (c) => <BypassIcon color={c} size={26} />,
+    // Every bottle in a bypass is an override (`canOverrideEvidence`).
     roles: ['STORES_MANAGER', 'PROJECT_MANAGER'],
   },
   {

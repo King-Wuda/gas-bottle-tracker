@@ -18,6 +18,7 @@ import {
   CageCheckError,
   checkCages,
 } from '../services/cages.js';
+import { checkBypass } from '../services/bypass.js';
 import { copyToStoresManagers, transferNotice } from '../services/notices.js';
 
 /** Thrown to roll the transaction back when nothing survived validation, so no
@@ -36,6 +37,8 @@ type TransferRow = {
   userId: string;
   projectManagerId: string | null;
   photoOverridden: boolean;
+  bypassReason: string | null;
+  occurredAt: Date | null;
   driverName: string | null;
   driverId: string | null;
   driverEmail: string | null;
@@ -83,6 +86,10 @@ const toTransferDto = (t: TransferRow): TransferDto => ({
   projectManagerName: t.projectManager?.name ?? null,
   photo: t.photo ? toPhotoDto(t.photo) : null,
   photoOverridden: t.photoOverridden,
+  bypass:
+    t.bypassReason !== null && t.occurredAt !== null
+      ? { occurredAt: t.occurredAt.toISOString(), reason: t.bypassReason }
+      : null,
   driverName: t.driverName,
   driverId: t.driverId,
   driverEmail: t.driverEmail,
@@ -138,10 +145,7 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
       // overrideSerials is refused outright rather than having them quietly ignored —
       // silently dropping them would let a tampered client believe it moved stock it
       // did not. Project and stores managers may (`canOverrideEvidence`).
-      if (
-        input.overrideSerials.length > 0 &&
-        !canOverrideEvidence(request.user.role, 'transfer')
-      ) {
+      if (input.overrideSerials.length > 0 && !canOverrideEvidence(request.user.role, 'transfer')) {
         return reply.code(403).send({
           error: {
             code: 'OVERRIDE_FORBIDDEN',
@@ -189,6 +193,20 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
               'so its labels are on record before anything moves.',
           },
         });
+      }
+
+      // A bypass: recorded after the fact, every bottle picked rather than scanned.
+      // Checked once the batch is known, because it cannot predate the batch.
+      const bypass = checkBypass({
+        bypass: input.bypass,
+        role: request.user.role,
+        kind: 'transfer',
+        batchCreatedAt: batch.createdAt,
+      });
+      if (!bypass.ok) {
+        return reply
+          .code(bypass.status)
+          .send({ error: { code: bypass.code, message: bypass.message } });
       }
 
       // Handing the batch to a different manager, if this move does that. Validated
@@ -258,7 +276,9 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
       // routes/returns.ts.
       const prepared = await preparePhoto({
         photo: input.photo,
-        photoOverride: input.photoOverride,
+        // A bypass has no photo to take; it is recorded as waived, which the checks
+        // above have already allowed.
+        photoOverride: input.photoOverride || (bypass.occurredAt !== null && !input.photo),
         allowed: canOverrideEvidence(request.user.role, 'transfer'),
         userId,
         batchId: input.batchId,
@@ -292,6 +312,8 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
                 photoOverridden: prepared.overridden,
                 ...signOff.driver,
                 signaturePath: signOff.signaturePath,
+                bypassReason: bypass.reason,
+                occurredAt: bypass.occurredAt,
                 clientRequestId: input.clientRequestId,
               },
             });
@@ -307,6 +329,7 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
               input.batchId,
               input.scans,
               input.overrideSerials,
+              { overrideAt: bypass.occurredAt ?? undefined },
             );
 
             const movable = accepted.filter((c) => {

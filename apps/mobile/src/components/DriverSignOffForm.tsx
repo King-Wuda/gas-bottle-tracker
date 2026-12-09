@@ -20,9 +20,12 @@ import { type } from '../ui/theme';
 export function DriverSignOffForm({
   driver,
   submitting,
+  withSignature = true,
 }: {
   driver: DriverSignOff;
   submitting: boolean;
+  /** False on a bypass: who the driver was, but no signature pad — they are not here. */
+  withSignature?: boolean;
 }) {
   const options = driver.profiles.map((d) => ({ value: d.id, label: d.fullName }));
   const noProfiles = driver.profilesLoaded && driver.profiles.length === 0;
@@ -98,10 +101,12 @@ export function DriverSignOffForm({
         ) : null}
       </Card>
 
-      <View style={{ gap: 6 }}>
-        <Text style={styles.label}>Driver signature</Text>
-        <SignaturePad onChange={driver.onSign} />
-      </View>
+      {withSignature ? (
+        <View style={{ gap: 6 }}>
+          <Text style={styles.label}>Driver signature</Text>
+          <SignaturePad onChange={driver.onSign} />
+        </View>
+      ) : null}
     </>
   );
 }

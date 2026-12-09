@@ -107,15 +107,30 @@ export default function EventDetail() {
         ) : null}
       </Card>
 
+      {event.bypass ? (
+        <Card>
+          <Text style={{ fontWeight: '700', color: colors.warning }}>
+            Bypass — recorded after the fact
+          </Text>
+          <Text style={base.hint}>
+            These bottles were not scanned, and no driver signed or photo was taken. A manager
+            picked them from the batch afterwards.
+          </Text>
+          <Row label="Happened" value={formatBatchDate(event.bypass.occurredAt)} />
+          <Row label="Recorded" value={formatBatchDate(event.at)} />
+          <Row label="Why not scanned" value={event.bypass.reason} />
+        </Card>
+      ) : null}
+
       {event.photo ? (
         <PhotoCard photo={event.photo} />
-      ) : event.photoOverridden ? (
+      ) : event.photoOverridden && !event.bypass ? (
         <Card>
           <Text style={{ fontWeight: '700', color: colors.warning }}>
             No photo — manager override
           </Text>
           <Text style={base.hint}>
-            An admin recorded this without a photo. That is a named person&apos;s assertion, not
+            A manager recorded this without a photo. That is a named person&apos;s assertion, not
             evidence that the batch was seen — which is exactly why it is shown as its own thing
             rather than left blank.
           </Text>

@@ -139,8 +139,8 @@ export function actionStates(
     : typed > 0 && opts.mayActivateUnscanned === false
       ? `Only a project manager can activate a bottle that was not scanned (${typed} on the list)`
       : activateBlocked
-      ? `${activationRemaining(activateBlocked, lookup).length} more to scan on ${activateBlocked.batch.projectNumber}`
-      : undefined;
+        ? `${activationRemaining(activateBlocked, lookup).length} more to scan on ${activateBlocked.batch.projectNumber}`
+        : undefined;
 
   return [
     { action: 'TO_SITE', enabled: !moveReason, reason: moveReason },

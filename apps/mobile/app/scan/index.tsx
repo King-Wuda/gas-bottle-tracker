@@ -7,9 +7,6 @@ import {
   SERIAL_CODE_RE,
   type MovementKind,
   type CapturedPhoto,
-  type CreateInitializationRequest,
-  type CreateReturnRequest,
-  type CreateTransferRequest,
 } from '@gct/shared';
 import { ApiError, apiScanIndex } from '../../src/api/client';
 import { useAuth } from '../../src/auth/AuthContext';
@@ -35,8 +32,9 @@ import {
   type PlannedSubmission,
   type ScanAction,
 } from '../../src/scan/session';
+import { buildMutation } from '../../src/scan/mutation';
 import { playCue } from '../../src/sound';
-import { CageChooser, cagesPayload, EmptyMarker, gasesIn } from '../../src/stores/StoresDropOff';
+import { CageChooser, EmptyMarker, gasesIn } from '../../src/stores/StoresDropOff';
 import { useSync } from '../../src/sync/SyncContext';
 import { enqueueMutation } from '../../src/sync/worker';
 import {
@@ -292,7 +290,14 @@ export default function ScanBottles() {
       for (const sub of plan.submissions) {
         const id = Crypto.randomUUID();
         await enqueueMutation(
-          buildMutation(id, sub, { cages, empties, photo, photoOverride: skipPhoto, signOff }),
+          buildMutation(id, sub, {
+            cages,
+            empties,
+            photo,
+            photoOverride: skipPhoto,
+            signOff,
+            bypass: null,
+          }),
         );
         ids.push(id);
       }
@@ -574,92 +579,6 @@ function actionHint(action: ScanAction): string {
     case 'ACTIVATE':
       return 'First scan after the QR labels are stuck on. Every bottle of the batch has to be scanned.';
   }
-}
-
-/** The request each planned submission becomes, and the outbox row it is queued as. */
-function buildMutation(
-  id: string,
-  sub: PlannedSubmission,
-  ev: {
-    cages: Record<string, number>;
-    empties: string[];
-    photo: CapturedPhoto | null;
-    photoOverride: boolean;
-    signOff: ReturnType<ReturnType<typeof useDriverSignOff>['build']>;
-  },
-) {
-  const count = sub.cylinders.length;
-  const serials = sub.cylinders.map((c) => c.serialCode);
-  const project = sub.batch.projectNumber;
-
-  if (sub.action === 'ACTIVATE') {
-    const storesGases = gasesIn(
-      sub.cylinders.filter((c) => c.deliveryPoint === 'STORES'),
-      serials,
-    );
-    const body: CreateInitializationRequest = {
-      batchId: sub.batch.id,
-      clientRequestId: id,
-      scans: sub.scans,
-      overrideSerials: sub.overrides,
-      cages: cagesPayload(storesGases, ev.cages),
-      photo: ev.photo,
-      photoOverride: ev.photoOverride,
-    };
-    return {
-      id,
-      kind: 'initialize' as const,
-      path: '/initializations',
-      body,
-      label: `${project}: ${count} bottle(s) activated`,
-    };
-  }
-
-  const signOff = ev.signOff!;
-  if (sub.action === 'RETURN') {
-    const body: CreateReturnRequest = {
-      batchId: sub.batch.id,
-      clientRequestId: id,
-      scans: sub.scans,
-      overrideSerials: sub.overrides,
-      ...signOff,
-      photo: ev.photo,
-      photoOverride: ev.photoOverride,
-    };
-    return {
-      id,
-      kind: 'return' as const,
-      path: '/returns',
-      body,
-      label: `${project}: ${count} bottle(s) returned to supplier by ${signOff.driverName}`,
-    };
-  }
-
-  const toStores = sub.destination?.type !== 'SITE';
-  const where = sub.destination?.type === 'SITE' ? sub.destination.siteLocation : 'Stores';
-  const body: CreateTransferRequest = {
-    batchId: sub.batch.id,
-    clientRequestId: id,
-    destination:
-      sub.destination?.type === 'SITE'
-        ? { type: 'SITE', siteId: sub.destination.siteId }
-        : { type: 'STORES' },
-    scans: sub.scans,
-    overrideSerials: sub.overrides,
-    // Stores only — the server refuses either on a move to a site.
-    cages: toStores ? cagesPayload(gasesIn(sub.cylinders, serials), ev.cages) : [],
-    emptySerials: toStores ? ev.empties.filter((e) => serials.includes(e)) : [],
-    ...signOff,
-    photo: ev.photo,
-    photoOverride: ev.photoOverride,
-  };
-  return {
-    id,
-    kind: 'transfer' as const,
-    path: '/transfers',
-    body,
-    label: `${project}: ${count} bottle(s) → ${where}, taken by ${signOff.driverName}`,
-  };
 }
 
 /** The scanned bottles, one card per batch: whose they are and where they are now. */

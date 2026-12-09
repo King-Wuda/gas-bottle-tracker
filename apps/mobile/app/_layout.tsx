@@ -34,6 +34,7 @@ function AuthGate() {
           logos, on every admin and scan screen. */}
       <Stack.Screen name="admin" options={{ headerShown: false }} />
       <Stack.Screen name="scan" options={{ headerShown: false }} />
+      <Stack.Screen name="bypass" options={{ headerShown: false }} />
       <Stack.Screen name="queue" options={{ title: 'Sync queue' }} />
       <Stack.Screen name="stores" options={{ title: 'Stores' }} />
       <Stack.Screen name="password" options={{ title: 'Change password' }} />
