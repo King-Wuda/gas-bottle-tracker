@@ -152,8 +152,12 @@ server would otherwise refuse a batch whose bottles all were.
 
 The two cameras (barcode scanner, photo) are never mounted together — the page has a
 scanning half and a finishing half — because neither a phone nor a browser will run two
-streams at once. A project manager can still add a bottle without scanning it (typed
-serial, recorded as an override) and, when activating, add a batch's remaining bottles.
+streams at once. A project manager or stores manager can add a bottle without scanning
+it (typed serial, recorded as an override) and continue without a photo — but a stores
+manager only for a transfer or a return: activating on someone's word alone, and adding
+a batch's remaining bottles when activating, stay the project manager's. One rule,
+`canOverrideEvidence(role, kind)` in `packages/shared/src/schemas/common.ts`, gates the
+server (scan and photo overrides on all three routes) and the page.
 
 "Initialize" is now **Activate** in everything a person reads. The code, routes,
 tables and the `INITIALIZE` movement type keep the old name.

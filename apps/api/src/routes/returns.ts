@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import {
+  canOverrideEvidence,
   createReturnRequestSchema,
   describeSouthAfricanId,
   readDriverIdRequestSchema,
@@ -133,13 +134,15 @@ export async function returnRoutes(app: FastifyInstance): Promise<void> {
         } satisfies CreateReturnResponse);
       }
 
-      // Same gate as transfers: the one exception to mandatory scanning is admin-only,
-      // and is refused rather than silently dropped for anyone else.
-      if (input.overrideSerials.length > 0 && request.user.role !== 'PROJECT_MANAGER') {
+      // Same gate as transfers: the one exception to mandatory scanning is for project
+      // and stores managers only, and is refused rather than silently dropped for anyone
+      // else.
+      if (input.overrideSerials.length > 0 && !canOverrideEvidence(request.user.role, 'return')) {
         return reply.code(403).send({
           error: {
             code: 'OVERRIDE_FORBIDDEN',
-            message: 'Only a project manager can return a cylinder without scanning it.',
+            message:
+              'Only a project manager or stores manager can return a cylinder without scanning it.',
           },
         });
       }
@@ -195,7 +198,7 @@ export async function returnRoutes(app: FastifyInstance): Promise<void> {
       const prepared = await preparePhoto({
         photo: input.photo,
         photoOverride: input.photoOverride,
-        role: request.user.role,
+        allowed: canOverrideEvidence(request.user.role, 'return'),
         userId,
         batchId: input.batchId,
         clientRequestId: input.clientRequestId,

@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import {
+  canOverrideEvidence,
   createInitializationRequestSchema,
   type CreateInitializationResponse,
   type InitializationDto,
@@ -109,7 +110,10 @@ export async function initializationRoutes(app: FastifyInstance): Promise<void> 
 
       // The scan requirement is CRITICAL ENFORCEMENT, so its one exception is gated
       // before anything else is evaluated — identical to transfers and returns.
-      if (input.overrideSerials.length > 0 && request.user.role !== 'PROJECT_MANAGER') {
+      if (
+        input.overrideSerials.length > 0 &&
+        !canOverrideEvidence(request.user.role, 'initialization')
+      ) {
         return reply.code(403).send({
           error: {
             code: 'OVERRIDE_FORBIDDEN',
@@ -175,7 +179,7 @@ export async function initializationRoutes(app: FastifyInstance): Promise<void> 
       const prepared = await preparePhoto({
         photo: input.photo,
         photoOverride: input.photoOverride,
-        role: request.user.role,
+        allowed: canOverrideEvidence(request.user.role, 'initialization'),
         userId,
         batchId: input.batchId,
         clientRequestId: input.clientRequestId,

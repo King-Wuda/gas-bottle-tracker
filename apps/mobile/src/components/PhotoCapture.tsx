@@ -24,9 +24,9 @@ import { colors } from '../ui/theme';
  * would strand a driver at a gate over a satellite, which is not a trade this app is
  * entitled to make on their behalf.
  *
- * The admin override mirrors the scan override on `ScanStep`, and for the same reason:
+ * The manager override mirrors the scan override on `ScanStep`, and for the same reason:
  * the camera itself can be the thing that has failed. It is a separate, visibly
- * different affordance, and what it records is "an admin waived this", not "a photo
+ * different affordance, and what it records is "a manager waived this", not "a photo
  * was taken" — an override that looked like evidence would quietly devalue every real
  * photo in the system.
  */
@@ -35,7 +35,7 @@ export function PhotoCapture({
   hint,
   ctaLabel,
   onDone,
-  isAdmin = false,
+  canOverride = false,
   onOverride,
   busy = false,
   error = null,
@@ -46,7 +46,7 @@ export function PhotoCapture({
   ctaLabel: string;
   onDone: (photo: CapturedPhoto) => void;
   /** Shows the camera override — the caller checks the role. */
-  isAdmin?: boolean;
+  canOverride?: boolean;
   onOverride?: () => void;
   /** The caller is submitting; keeps the buttons from firing twice. */
   busy?: boolean;
@@ -89,7 +89,7 @@ export function PhotoCapture({
         ) : (
           <PrimaryButton title="Open settings" onPress={() => void Linking.openSettings()} />
         )}
-        {isAdmin && onOverride ? <OverrideButton onPress={onOverride} disabled={busy} /> : null}
+        {canOverride && onOverride ? <OverrideButton onPress={onOverride} disabled={busy} /> : null}
       </View>
     );
   }
@@ -151,7 +151,7 @@ export function PhotoCapture({
         </View>
       ) : null}
 
-      {isAdmin && onOverride ? <OverrideButton onPress={onOverride} disabled={busy} /> : null}
+      {canOverride && onOverride ? <OverrideButton onPress={onOverride} disabled={busy} /> : null}
     </View>
   );
 }
@@ -166,10 +166,10 @@ function OverrideButton({ onPress, disabled }: { onPress: () => void; disabled: 
         disabled={disabled}
         style={[styles.override, disabled && { opacity: 0.5 }]}
       >
-        <Text style={styles.overrideText}>Continue without a photo (admin)</Text>
+        <Text style={styles.overrideText}>Continue without a photo (manager)</Text>
       </Pressable>
       <Text style={styles.note}>
-        Recorded as an admin override, not as a photo. Use it when the camera is what has failed.
+        Recorded as a manager’s override, not as a photo. Use it when the camera is what has failed.
       </Text>
     </View>
   );

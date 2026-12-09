@@ -22,7 +22,8 @@ export const createReturnRequestSchema = z
     clientRequestId: z.string().min(8).max(64),
     /** Same mandatory-scan rule as transfers: nothing is returned unscanned. */
     scans: z.array(scanInputSchema).max(500).default([]),
-    /** PROJECT_MANAGER only, and recorded as unscanned evidence — see the transfer schema. */
+    /** PROJECT_MANAGER or STORES_MANAGER only, and recorded as unscanned evidence — see the
+     *  transfer schema. */
     overrideSerials: overrideSerialsSchema.default([]),
     ...driverSignOffFields,
     signaturePng: signaturePngSchema,

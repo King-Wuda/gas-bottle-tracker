@@ -112,6 +112,35 @@ describe('scan session', () => {
     });
   });
 
+  it('lets a stores manager move typed bottles but not activate them', () => {
+    const typedIn = (...serials: string[]) =>
+      groupByBatch(
+        serials.map((serialCode) => ({ serialCode, qrPayload: null, scannedAt: 't' })),
+        lookup,
+      );
+    const storesManager = { mayActivateUnscanned: false };
+
+    // Moving or returning typed bottles: allowed, exactly as for a project manager.
+    expect(
+      actionStates(typedIn('NIT26-001'), lookup, storesManager)
+        .filter((st) => st.enabled)
+        .map((st) => st.action),
+    ).toEqual(['TO_SITE', 'TO_STORES', 'RETURN']);
+
+    // Activating them: refused, and said up front.
+    const activate = actionStates(typedIn('NIT26-004', 'NIT26-005'), lookup, storesManager).find(
+      (st) => st.action === 'ACTIVATE',
+    );
+    expect(activate).toMatchObject({ enabled: false });
+    expect(activate!.reason).toMatch(/Only a project manager/);
+
+    // A project manager (the default) may.
+    expect(
+      actionStates(typedIn('NIT26-004', 'NIT26-005'), lookup).find((st) => st.action === 'ACTIVATE')
+        ?.enabled,
+    ).toBe(true);
+  });
+
   it('suggests the obvious action', () => {
     expect(suggestAction(groupsOf('NIT26-004', 'NIT26-005'))).toBe('ACTIVATE');
     expect(suggestAction(groupsOf('NIT26-001', 'NIT26-003'))).toBe('TO_SITE');

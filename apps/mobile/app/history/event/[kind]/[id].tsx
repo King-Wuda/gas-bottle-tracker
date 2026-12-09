@@ -112,7 +112,7 @@ export default function EventDetail() {
       ) : event.photoOverridden ? (
         <Card>
           <Text style={{ fontWeight: '700', color: colors.warning }}>
-            No photo — admin override
+            No photo — manager override
           </Text>
           <Text style={base.hint}>
             An admin recorded this without a photo. That is a named person&apos;s assertion, not

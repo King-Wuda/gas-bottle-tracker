@@ -377,7 +377,7 @@ export async function renderDeliveryNote(
       .fillColor(meta.driverIdOverridden ? '#b8860b' : '#777')
       .text(
         meta.driverIdOverridden
-          ? 'Not photographed — admin override. The number above is the only ' +
+          ? 'Not photographed — manager override. The number above is the only ' +
               'identification on this return.'
           : 'No ID document on record for this return.',
         idX,

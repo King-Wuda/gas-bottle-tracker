@@ -40,7 +40,8 @@ export const createInitializationRequestSchema = z
     clientRequestId: z.string().min(8).max(64),
     /** Camera-verified scans. May be empty only when `overrideSerials` is not. */
     scans: z.array(scanInputSchema).max(500).default([]),
-    /** PROJECT_MANAGER only — 403 for every other role, exactly as on transfers. */
+    /** PROJECT_MANAGER only — 403 for every other role, a stores manager included: an
+     *  activation on someone's word alone is the project manager's (`canOverrideEvidence`). */
     overrideSerials: overrideSerialsSchema.default([]),
     /** Which cage each gas booked into STORES goes into. Gases delivered straight to
      *  a site need none. */

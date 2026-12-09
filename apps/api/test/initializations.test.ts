@@ -292,6 +292,25 @@ describe('POST /initializations — overrides', () => {
     expect(res.json().error.code).toBe('OVERRIDE_FORBIDDEN');
   });
 
+  it('403s a stores manager who tries either override on an ACTIVATION', async () => {
+    // A stores manager may move or return bottles on their own word, but booking a new
+    // delivery into rotation that way stays the project manager's call.
+    const { batchId, serials } = await rawBatch(1);
+    const typed = await postInit(
+      { batchId, clientRequestId: randomUUID(), scans: [], overrideSerials: serials },
+      storesToken,
+    );
+    expect(typed.statusCode).toBe(403);
+    expect(typed.json().error.code).toBe('OVERRIDE_FORBIDDEN');
+
+    const noPhoto = await postInit(
+      initBody(batchId, serials, { photo: null, photoOverride: true }),
+      storesToken,
+    );
+    expect(noPhoto.statusCode).toBe(403);
+    expect(noPhoto.json().error.code).toBe('PHOTO_OVERRIDE_FORBIDDEN');
+  });
+
   it('lets an admin override the CAMERA, and records that no photo was taken', async () => {
     const { batchId, serials } = await rawBatch(1);
 
@@ -493,6 +512,46 @@ describe('transfers and returns carry the same evidence', () => {
     });
     expect(res.statusCode).toBe(403);
     expect(res.json().error.code).toBe('PHOTO_OVERRIDE_FORBIDDEN');
+  });
+
+  it('lets a stores manager transfer and return without a photo, recorded as an override', async () => {
+    const { batchId, serials } = await rawBatch(2);
+    await initializeBatch(app, techToken, batchId, serials);
+
+    const moved = await app.inject({
+      method: 'POST',
+      url: '/transfers',
+      headers: bearer(storesToken),
+      payload: {
+        ...testSignOff(),
+        batchId,
+        clientRequestId: randomUUID(),
+        destination: { type: 'SITE', siteId: siteB },
+        scans: [scan(serials[0]!)],
+        photo: null,
+        photoOverride: true,
+      },
+    });
+    expect(moved.statusCode).toBe(201);
+    expect(moved.json().transfer.photoOverridden).toBe(true);
+    expect(moved.json().transfer.photo).toBeNull();
+
+    const returned = await app.inject({
+      method: 'POST',
+      url: '/returns',
+      headers: bearer(storesToken),
+      payload: {
+        ...testSignOff(),
+        batchId,
+        clientRequestId: randomUUID(),
+        scans: [scan(serials[1]!)],
+        photo: null,
+        photoOverride: true,
+      },
+    });
+    expect(returned.statusCode).toBe(201);
+    expect(returned.json().returnRecord.photoOverridden).toBe(true);
+    expect(await prisma.batchPhoto.count({ where: { batchId } })).toBe(1); // the activation's
   });
 });
 

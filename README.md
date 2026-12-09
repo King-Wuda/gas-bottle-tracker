@@ -75,9 +75,12 @@ Location is **best-effort**. A fix fails indoors, in a steel yard, or with locat
 off, and the app records _why_ instead of blocking — the alternative is a driver stuck at a
 gate over a satellite. A missing position is shown as missing; it is never rendered as 0°N 0°E.
 
-Both the scan and the photo have an **admin override**, and both are recorded as overrides. An
-admin can select cylinders without scanning them, or continue without a photo when the camera
-is what has failed. Every other role is refused outright rather than having the override
+Both the scan and the photo have a **manager override**, and both are recorded as overrides. A
+manager can select cylinders without scanning them, or continue without a photo when the camera
+is what has failed: a project manager for anything, a stores manager for a transfer or a return
+to the supplier (activating new bottles on their word alone stays with the project manager —
+`canOverrideEvidence` in `packages/shared/src/schemas/common.ts`). Every other role is refused
+outright rather than having the override
 silently ignored. The audit trail says which evidence it holds, because an override that
 looked like a scan or a photo would quietly devalue every real one in the system.
 

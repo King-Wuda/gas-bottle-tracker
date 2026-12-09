@@ -32,3 +32,22 @@ export const errorResponseSchema = z.object({
   }),
 });
 export type ErrorResponse = z.infer<typeof errorResponseSchema>;
+
+/** The three movements a person records from Scan bottles. */
+export type MovementKind = 'transfer' | 'return' | 'initialization';
+
+/**
+ * Who may record a movement on their own word instead of evidence: a bottle added by
+ * typing its serial (`overrideSerials`) and a submission with no photo
+ * (`photoOverride`). Both are recorded as assertions, never as scans or photos.
+ *
+ * A project manager may do it for anything. A stores manager may do it for what they
+ * run day to day — transfers and returns to the supplier — but not for an activation,
+ * which books a new delivery into rotation and stays the project manager's call.
+ * The server gates on this; the app uses the same function only to stop offering a
+ * button the server would refuse.
+ */
+export function canOverrideEvidence(role: Role, kind: MovementKind): boolean {
+  if (role === 'PROJECT_MANAGER') return true;
+  return role === 'STORES_MANAGER' && kind !== 'initialization';
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { roleSchema } from '../src/schemas/common';
+import { canOverrideEvidence, roleSchema } from '../src/schemas/common';
 import { loginRequestSchema, userDtoSchema } from '../src/schemas/auth';
 
 describe('shared schemas', () => {
@@ -31,5 +31,27 @@ describe('shared schemas', () => {
       passwordHash: 'leak',
     });
     expect(parsed).not.toHaveProperty('passwordHash');
+  });
+});
+
+describe('canOverrideEvidence', () => {
+  it('lets a project manager override anything', () => {
+    for (const kind of ['transfer', 'return', 'initialization'] as const) {
+      expect(canOverrideEvidence('PROJECT_MANAGER', kind)).toBe(true);
+    }
+  });
+
+  it('lets a stores manager override a transfer or a return, never an activation', () => {
+    expect(canOverrideEvidence('STORES_MANAGER', 'transfer')).toBe(true);
+    expect(canOverrideEvidence('STORES_MANAGER', 'return')).toBe(true);
+    expect(canOverrideEvidence('STORES_MANAGER', 'initialization')).toBe(false);
+  });
+
+  it('refuses technicians and subcontractors everything', () => {
+    for (const role of ['TECHNICIAN', 'SUBCONTRACTOR'] as const) {
+      for (const kind of ['transfer', 'return', 'initialization'] as const) {
+        expect(canOverrideEvidence(role, kind)).toBe(false);
+      }
+    }
   });
 });

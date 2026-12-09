@@ -21,7 +21,7 @@ export const ACTION_LABELS: Record<ScanAction, string> = {
   ACTIVATE: 'Activate',
 };
 
-/** One bottle on the list. `qrPayload` null = a project manager added it unscanned. */
+/** One bottle on the list. `qrPayload` null = a manager added it unscanned (typed serial). */
 export interface PickedBottle {
   serialCode: string;
   qrPayload: string | null;
@@ -101,7 +101,16 @@ export interface ActionState {
  * all — the server answers BATCH_NOT_INITIALIZED — so that is said here, up front,
  * rather than after the driver has signed.
  */
-export function actionStates(groups: readonly BatchGroup[], lookup: Lookup): ActionState[] {
+export function actionStates(
+  groups: readonly BatchGroup[],
+  lookup: Lookup,
+  opts: {
+    /** Whether this person may activate a bottle they typed in instead of scanning.
+     *  A stores manager may type serials for a transfer or a return, but an activation
+     *  on their word alone is the project manager's (`canOverrideEvidence`). */
+    mayActivateUnscanned?: boolean;
+  } = {},
+): ActionState[] {
   const bottles = groups.flatMap((g) => g.bottles);
   if (bottles.length === 0) {
     return (['TO_SITE', 'TO_STORES', 'RETURN', 'ACTIVATE'] as const).map((action) => ({
@@ -124,9 +133,12 @@ export function actionStates(groups: readonly BatchGroup[], lookup: Lookup): Act
       : undefined;
 
   const activateBlocked = groups.find((g) => activationRemaining(g, lookup).length > 0);
+  const typed = bottles.filter((b) => !b.pick.qrPayload).length;
   const activateReason = !allNew
     ? 'Only bottles that are not activated yet can be activated'
-    : activateBlocked
+    : typed > 0 && opts.mayActivateUnscanned === false
+      ? `Only a project manager can activate a bottle that was not scanned (${typed} on the list)`
+      : activateBlocked
       ? `${activationRemaining(activateBlocked, lookup).length} more to scan on ${activateBlocked.batch.projectNumber}`
       : undefined;
 

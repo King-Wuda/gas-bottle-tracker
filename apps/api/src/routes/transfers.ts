@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import {
+  canOverrideEvidence,
   createTransferRequestSchema,
   type CreateTransferResponse,
   type ScanRejection,
@@ -133,15 +134,19 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
       if (existing) return reply.code(200).send(replayBody(existing));
 
       // The scan requirement is CRITICAL ENFORCEMENT, so the one exception to it is
-      // gated here, before anything else is evaluated. A non-admin who posts
+      // gated here, before anything else is evaluated. Anyone not allowed to who posts
       // overrideSerials is refused outright rather than having them quietly ignored —
       // silently dropping them would let a tampered client believe it moved stock it
-      // did not.
-      if (input.overrideSerials.length > 0 && request.user.role !== 'PROJECT_MANAGER') {
+      // did not. Project and stores managers may (`canOverrideEvidence`).
+      if (
+        input.overrideSerials.length > 0 &&
+        !canOverrideEvidence(request.user.role, 'transfer')
+      ) {
         return reply.code(403).send({
           error: {
             code: 'OVERRIDE_FORBIDDEN',
-            message: 'Only a project manager can move a cylinder without scanning it.',
+            message:
+              'Only a project manager or stores manager can move a cylinder without scanning it.',
           },
         });
       }
@@ -254,7 +259,7 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
       const prepared = await preparePhoto({
         photo: input.photo,
         photoOverride: input.photoOverride,
-        role: request.user.role,
+        allowed: canOverrideEvidence(request.user.role, 'transfer'),
         userId,
         batchId: input.batchId,
         clientRequestId: input.clientRequestId,
