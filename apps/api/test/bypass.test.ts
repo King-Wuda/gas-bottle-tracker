@@ -109,6 +109,15 @@ const earlier = () => new Date(Date.now() - 1);
 /** The driver, but no signature: nobody is there to sign after the fact. */
 const driverOnly = () => ({ ...testSignOff(), signaturePng: null });
 
+/** No driver at all: nobody remembers who drove. Allowed on a bypass only. */
+const noDriver = {
+  driverId: null,
+  driverName: null,
+  driverEmail: null,
+  driverPhone: null,
+  signaturePng: null,
+};
+
 function bypassTransfer(
   token: string,
   batchId: string,
@@ -255,6 +264,62 @@ describe('bypass — a transfer recorded after the fact', () => {
     expect(res.statusCode).toBe(400);
   });
 
+  it('may leave the driver out, and the notice says it was not recorded', async () => {
+    const { batchId, serials } = await makeBatch(1);
+    const res = await bypassTransfer(storesToken, batchId, serials, noDriver);
+    expect(res.statusCode).toBe(201);
+    const transfer = res.json().transfer;
+    expect(transfer.driverName).toBeNull();
+    expect(transfer.driverEmail).toBeNull();
+    expect(transfer.driverPhone).toBeNull();
+
+    const notice = await prisma.outboundEmail.findFirstOrThrow({
+      where: { type: 'TRANSFER_NOTICE', payload: { path: ['transferId'], equals: transfer.id } },
+    });
+    expect(notice.bodyText).toContain('Driver:       not recorded');
+    expect(notice.bodyText).not.toContain('Name:       —');
+
+    // An omitted driver is the same as an explicit null.
+    const { batchId: b2, serials: s2 } = await makeBatch(1);
+    const omitted = await app.inject({
+      method: 'POST',
+      url: '/transfers',
+      headers: bearer(storesToken),
+      payload: {
+        batchId: b2,
+        clientRequestId: randomUUID(),
+        destination: { type: 'SITE', siteId: siteB },
+        overrideSerials: s2,
+        bypass: { occurredAt: earlier().toISOString(), reason: 'Truck left before scanning' },
+      },
+    });
+    expect(omitted.statusCode).toBe(201);
+  });
+
+  it('refuses half a driver, even on a bypass', async () => {
+    const { batchId, serials } = await makeBatch(1);
+    const res = await bypassTransfer(storesToken, batchId, serials, {
+      ...noDriver,
+      driverName: 'Sipho Dlamini',
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toContain('email address');
+  });
+
+  it('still requires the driver on a live transfer', async () => {
+    const { batchId, serials } = await makeBatch(1);
+    const res = await bypassTransfer(storesToken, batchId, [], {
+      ...testSignOff(),
+      ...noDriver,
+      scans: [scan(serials[0]!)],
+      signaturePng: testSignOff().signaturePng,
+      photoOverride: true,
+      bypass: null,
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toContain('driver’s name');
+  });
+
   it('shows in History with when it happened and why', async () => {
     const { batchId, serials } = await makeBatch(1);
     const res = await bypassTransfer(storesToken, batchId, serials);
@@ -320,6 +385,59 @@ describe('bypass — a return recorded after the fact', () => {
     expect(sent.status).toBe('SENT');
     const pdf = await readFileAt(sent.attachmentPaths[0]!);
     expect(pdf.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+  });
+
+  it('may leave the driver out; the email and delivery note say it was not recorded', async () => {
+    const { batchId, serials } = await makeBatch(1);
+    const res = await app.inject({
+      method: 'POST',
+      url: '/returns',
+      headers: bearer(storesToken),
+      payload: {
+        ...noDriver,
+        batchId,
+        clientRequestId: randomUUID(),
+        overrideSerials: serials,
+        bypass: { occurredAt: earlier().toISOString(), reason: 'Supplier collected at night' },
+      },
+    });
+    expect(res.statusCode).toBe(201);
+    const record = res.json().returnRecord;
+    expect(record.driverName).toBeNull();
+
+    const note = await prisma.outboundEmail.findFirstOrThrow({
+      where: { type: 'DELIVERY_NOTE', payload: { path: ['returnRecordId'], equals: record.id } },
+    });
+    expect(note.bodyText).toContain('Driver:       not recorded');
+    while ((await processPendingEmails(50)) > 0) {
+      /* keep draining */
+    }
+    const sent = await prisma.outboundEmail.findUniqueOrThrow({ where: { id: note.id } });
+    expect(sent.status).toBe('SENT');
+
+    const feed = await app.inject({
+      method: 'GET',
+      url: `/history?batchId=${batchId}&kind=RETURN`,
+      headers: bearer(storesToken),
+    });
+    const [event] = feed.json().events;
+    expect(event.detail).not.toContain('Collected by');
+  });
+
+  it('the database refuses a return with no driver unless it is a bypass', async () => {
+    const { batchId } = await makeBatch(1);
+    const user = await prisma.user.findFirstOrThrow({ where: { email: DEMO.stores } });
+    await expect(
+      prisma.returnRecord.create({
+        data: {
+          batchId,
+          storesManagerId: user.id,
+          driverName: null,
+          signaturePath: 'signatures/x.png',
+          clientRequestId: randomUUID(),
+        },
+      }),
+    ).rejects.toThrow(/ReturnRecord_driver_unless_bypass/);
   });
 
   it('refuses a live return with no signature', async () => {

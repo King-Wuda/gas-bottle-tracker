@@ -166,7 +166,7 @@ scanned (no time, labels unreadable until they are back in stores), a manager re
 it afterwards from **Bypass** (dashboard tile, or "Bypass — record an unscanned move" on
 the batch page): `app/bypass/` — pick the batch, choose what happened, TICK the bottles,
 pick the DAY it happened (`ui/DatePicker.tsx`, no time) and why it was not scanned, and
-name the driver.
+name the driver if anyone knows who it was ("Driver not known" leaves it out).
 
 - **It is not a separate endpoint.** It is the same `POST /transfers` / `POST /returns`,
   built by the same `buildMutation` (`src/scan/mutation.ts`, shared with Scan bottles)
@@ -175,7 +175,12 @@ name the driver.
   rules, emails and delivery note. Don't fork it.
 - **What a bypass relaxes**: the signature (`signaturePng` null — `ReturnRecord.signaturePath`
   became nullable, with a CHECK that only a bypass may lack one) and the photo (recorded
-  as `photoOverridden`). The driver is still required. `occurredAt` becomes each movement
+  as `photoOverridden`), and the driver — all or nothing (`checkDriverSignOff` in
+  `schemas/driver.ts`): a bypass names one completely, picked or typed, or not at all.
+  `ReturnRecord.driverName` became nullable with a CHECK that only a bypass may lack
+  one; `Transfer.driverName` was already nullable for pre-sign-off transfers, so it has
+  no such CHECK (older rows would fail it). A missing driver reads "not recorded" on the
+  email, the delivery note and the event page. `occurredAt` becomes each movement
   event's `deviceAt`; it may not be in the future or before the batch was booked in
   (`services/bypass.ts`). Who may: `canOverrideEvidence` — it is nothing but an override.
 - **Recorded to the day.** The app sends now for today and local midday for an earlier

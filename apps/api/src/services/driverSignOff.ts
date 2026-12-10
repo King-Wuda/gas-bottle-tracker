@@ -23,9 +23,11 @@ import { decodeSignaturePng, InvalidSignatureError, saveSignature } from './sign
  */
 export interface DriverDetails {
   driverId: string | null;
-  driverName: string;
-  driverEmail: string;
-  driverPhone: string;
+  /** All three are null together only on a bypass that did not name a driver — the
+   *  request schema refuses it anywhere else (`checkDriverSignOff`). */
+  driverName: string | null;
+  driverEmail: string | null;
+  driverPhone: string | null;
 }
 
 export type PreparedDriverSignOff =

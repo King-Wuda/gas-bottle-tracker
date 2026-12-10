@@ -98,7 +98,25 @@ describe('bypass', () => {
       photo: null,
       bypass: { occurredAt: at, reason: 'Truck left early' },
     });
-    expect(row.label).toContain('(bypass)');
+    expect(row.label).toBe('12345-678-9-01: 1 bottle(s) → Delmas, taken by Sipho (bypass)');
+
+    // The driver may be left out: no "taken by" on the queue row, nulls in the body.
+    const unknown = buildMutation('id-2', sub, {
+      cages: {},
+      empties: [],
+      photo: null,
+      photoOverride: false,
+      signOff: {
+        driverId: null,
+        driverName: null,
+        driverEmail: null,
+        driverPhone: null,
+        signaturePng: null,
+      },
+      bypass: { occurredAt: at, reason: 'Truck left early' },
+    });
+    expect(unknown.body).toMatchObject({ driverName: null, driverEmail: null, driverPhone: null });
+    expect(unknown.label).toBe('12345-678-9-01: 1 bottle(s) → Delmas (bypass)');
   });
 
   it('turns the picked day into a moment: now for today, midday before that', () => {

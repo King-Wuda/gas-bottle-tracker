@@ -287,7 +287,7 @@ export async function historyFeed(
       userName: r.storesManager.name,
       headline: `${plural(r._count.movementEvents, 'cylinder')} returned to supplier`,
       detail: r.bypassReason
-        ? `Bypass — not scanned, recorded after the fact. Collected by ${r.driverName}. ${r.bypassReason}`
+        ? `Bypass — not scanned, recorded after the fact. ${r.driverName ? `Collected by ${r.driverName}. ` : ''}${r.bypassReason}`
         : `Taken out of rotation. Collected by ${r.driverName}, signed for on device.`,
       cylinderCount: r._count.movementEvents,
       overriddenCount: r.movementEvents.length,

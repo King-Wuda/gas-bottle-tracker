@@ -7,7 +7,12 @@ import {
   photoSubmissionFields,
   PHOTO_REQUIRED_MESSAGE,
 } from './photo';
-import { driverSignOffDtoFields, driverSignOffFields, signaturePngSchema } from './driver';
+import {
+  checkDriverSignOff,
+  driverSignOffDtoFields,
+  driverSignOffFields,
+  signaturePngSchema,
+} from './driver';
 import { bypassDtoSchema, bypassSubmissionFields, SIGNATURE_REQUIRED_MESSAGE } from './bypass';
 
 export const destinationTypeSchema = z.enum(['SITE', 'STORES']);
@@ -107,8 +112,8 @@ export const createTransferRequestSchema = z
     message: 'Nothing to transfer: scan at least one cylinder.',
     path: ['scans'],
   })
-  // A bypass is recorded after the fact: no photo to take and nobody to sign. Live
-  // submissions still need both.
+  // A bypass is recorded after the fact: no photo to take, nobody to sign, and the
+  // driver may not be known. Live submissions still need all three.
   .refine((t) => t.bypass !== null || hasPhotoEvidence(t), {
     message: PHOTO_REQUIRED_MESSAGE,
     path: ['photo'],
@@ -116,7 +121,8 @@ export const createTransferRequestSchema = z
   .refine((t) => t.bypass !== null || t.signaturePng !== null, {
     message: SIGNATURE_REQUIRED_MESSAGE,
     path: ['signaturePng'],
-  });
+  })
+  .superRefine(checkDriverSignOff);
 export type CreateTransferRequest = z.infer<typeof createTransferRequestSchema>;
 
 /** Why one scanned serial could not be moved. The app highlights that row rather

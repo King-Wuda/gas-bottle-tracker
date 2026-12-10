@@ -69,7 +69,7 @@ export async function transferNotice(
       ? [
           '',
           'BYPASS — recorded after the fact. None of these cylinders were scanned and',
-          'the driver did not sign.',
+          'nobody signed.',
           `  Happened:   ${formatDay(t.occurredAt, env().SERIAL_YEAR_TZ)}`,
           `  Why:        ${t.bypassReason}`,
         ]
@@ -80,10 +80,15 @@ export async function transferNotice(
     summary,
     ...bypass,
     '',
-    'Driver',
-    `  Name:       ${t.driverName ?? '—'}`,
-    `  Phone:      ${t.driverPhone ?? '—'}`,
-    `  Email:      ${t.driverEmail ?? '—'}`,
+    // A bypass may leave the driver out; say so rather than print three dashes.
+    ...(t.bypassReason && t.driverName === null
+      ? ['Driver:       not recorded']
+      : [
+          'Driver',
+          `  Name:       ${t.driverName ?? '—'}`,
+          `  Phone:      ${t.driverPhone ?? '—'}`,
+          `  Email:      ${t.driverEmail ?? '—'}`,
+        ]),
     // Only transfers recorded while the driver's ID was still asked for have these.
     ...(t.driverIdNumber ? [`  ID number:  ${t.driverIdNumber}`] : []),
     ...(t.driverIdPath ? ['  ID photo:   attached'] : []),

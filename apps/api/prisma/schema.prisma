@@ -586,7 +586,8 @@ model ReturnRecord {
   id                 String    @id @default(cuid())
   batchId            String
   storesManagerId    String
-  driverName         String
+  /// Null only on a bypass whose driver is not known (a CHECK says so).
+  driverName         String?
   /// The number off whatever document the driver presented — an ID card, a passport,
   /// a foreign licence. NULLABLE because returns recorded before ID capture existed
   /// genuinely do not have one: a column backfilled with '' would claim the number
