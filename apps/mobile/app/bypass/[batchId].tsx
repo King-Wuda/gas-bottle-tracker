@@ -46,8 +46,8 @@ import { space, type } from '../../src/ui/theme';
  *
  * Instead of scanning, the person ticks the bottles — their labels may not be
  * readable again until they are back in stores — and says when it happened and why.
- * Who the driver was is still asked; their signature and a photo are not, because
- * nobody is standing there any more.
+ * Who the driver was is asked, but may be left out ("Driver not known"); their
+ * signature and a photo are not asked, because nobody is standing there any more.
  *
  * It is submitted as the same `POST /transfers` or `POST /returns` Scan bottles makes
  * (`buildMutation`), every bottle as an override and `bypass` set, through the same
@@ -59,7 +59,7 @@ export default function BypassBatch() {
   const { user } = useAuth();
   const { online, sync } = useSync();
   const { index, lookup, loading, error: indexError, refresh } = useScanIndex();
-  const driver = useDriverSignOff({ online, signature: false });
+  const driver = useDriverSignOff({ online, signature: false, optional: true });
 
   const batch = batchId ? lookup.batches.get(batchId) : undefined;
   const cylinders = useMemo(

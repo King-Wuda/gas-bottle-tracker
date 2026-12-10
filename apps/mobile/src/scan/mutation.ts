@@ -20,9 +20,10 @@ import type { PlannedSubmission } from './session';
 /** The driver half of a transfer or a return. `signaturePng` null only on a bypass. */
 export interface DriverSignOffFields {
   driverId: string | null;
-  driverName: string;
-  driverEmail: string;
-  driverPhone: string;
+  /** All three null together only on a bypass whose driver is not known. */
+  driverName: string | null;
+  driverEmail: string | null;
+  driverPhone: string | null;
   signaturePng: string | null;
 }
 
@@ -86,7 +87,7 @@ export function buildMutation(
       kind: 'return' as const,
       path: '/returns',
       body,
-      label: `${project}: ${count} bottle(s) returned to supplier by ${signOff.driverName}${tag}`,
+      label: `${project}: ${count} bottle(s) returned to supplier${signOff.driverName ? ` by ${signOff.driverName}` : ''}${tag}`,
     };
   }
 
@@ -114,6 +115,6 @@ export function buildMutation(
     kind: 'transfer' as const,
     path: '/transfers',
     body,
-    label: `${project}: ${count} bottle(s) → ${where}, taken by ${signOff.driverName}${tag}`,
+    label: `${project}: ${count} bottle(s) → ${where}${signOff.driverName ? `, taken by ${signOff.driverName}` : ''}${tag}`,
   };
 }

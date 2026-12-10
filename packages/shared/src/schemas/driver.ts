@@ -24,18 +24,22 @@ export const signaturePngSchema = z
  * cylinders. Loose on format: a foreign number or one written with spaces must still be
  * recordable. It needs at least seven digits.
  */
+export const DRIVER_NAME_MESSAGE = 'Enter the driver’s name';
+export const DRIVER_EMAIL_MESSAGE = 'Enter the driver’s email address';
+export const DRIVER_PHONE_MESSAGE = 'Enter the driver’s phone number';
+
 export const driverPhoneSchema = z
   .string()
   .trim()
-  .regex(/^\+?[0-9(][0-9 ()-]{5,24}$/, 'Enter the driver’s phone number')
-  .refine((v) => v.replace(/\D/g, '').length >= 7, 'Enter the driver’s phone number');
+  .regex(/^\+?[0-9(][0-9 ()-]{5,24}$/, DRIVER_PHONE_MESSAGE)
+  .refine((v) => v.replace(/\D/g, '').length >= 7, DRIVER_PHONE_MESSAGE);
 
 /** Stored lowercased, like every other address in the system. */
 export const driverEmailSchema = z
   .string()
   .trim()
   .toLowerCase()
-  .email('Enter the driver’s email address')
+  .email(DRIVER_EMAIL_MESSAGE)
   .max(200);
 
 const personNameSchema = (what: string) =>
@@ -51,15 +55,54 @@ const personNameSchema = (what: string) =>
  * signed for a delivery months ago, and an offline submission queued against a profile
  * that has since gone still says who it was.
  *
+ * Every field is nullable here only so a bypass can leave the driver out; whether it
+ * may is `checkDriverSignOff`, applied by both request schemas.
+ *
  * The ID number and photo of the driver's ID are no longer asked for. Records made
  * while they were still carry them, and the DTO still exposes them for those.
  */
 export const driverSignOffFields = {
   driverId: z.string().min(1).nullable().default(null),
-  driverName: z.string().trim().min(1, 'Enter the driver’s name').max(200),
-  driverEmail: driverEmailSchema,
-  driverPhone: driverPhoneSchema,
+  driverName: z.string().trim().min(1, DRIVER_NAME_MESSAGE).max(200).nullable().default(null),
+  driverEmail: driverEmailSchema.nullable().default(null),
+  driverPhone: driverPhoneSchema.nullable().default(null),
 } as const;
+
+/**
+ * The driver is required on every transfer and return except a bypass, where the
+ * move is recorded after the fact and nobody may remember who drove. It is all or
+ * nothing even then: a bypass names a driver completely (picked or typed, the same
+ * as live) or not at all, so a record never holds half a driver.
+ *
+ * `superRefine` rather than `.refine` per field so each missing field reports on its
+ * own path with the same message the field schema itself gives — the form shows it
+ * against that box.
+ */
+export function checkDriverSignOff(
+  t: {
+    driverId: string | null;
+    driverName: string | null;
+    driverEmail: string | null;
+    driverPhone: string | null;
+    bypass: unknown;
+  },
+  ctx: z.RefinementCtx,
+): void {
+  const none =
+    t.driverId === null &&
+    t.driverName === null &&
+    t.driverEmail === null &&
+    t.driverPhone === null;
+  if (none && t.bypass !== null) return;
+  const missing: [keyof typeof t, string][] = [
+    ['driverName', DRIVER_NAME_MESSAGE],
+    ['driverEmail', DRIVER_EMAIL_MESSAGE],
+    ['driverPhone', DRIVER_PHONE_MESSAGE],
+  ];
+  for (const [key, message] of missing) {
+    if (t[key] === null) ctx.addIssue({ code: 'custom', message, path: [key] });
+  }
+}
 
 // ----------------------------------------------------------------- driver profiles
 

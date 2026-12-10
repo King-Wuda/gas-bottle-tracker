@@ -32,7 +32,7 @@ class NoValidScansError extends Error {
 type ReturnRow = {
   id: string;
   batchId: string;
-  driverName: string;
+  driverName: string | null;
   driverId: string | null;
   driverEmail: string | null;
   driverIdNumber: string | null;
@@ -372,14 +372,16 @@ export async function returnRoutes(app: FastifyInstance): Promise<void> {
                   : `${outstanding} cylinder(s) from this batch are still outstanding.\n`) +
                 (bypass.reason && bypass.occurredAt
                   ? `\nBYPASS — recorded after the fact. None of these cylinders were ` +
-                    `scanned and the driver did not sign.\n` +
+                    `scanned and nobody signed.\n` +
                     `  Happened:   ${formatDay(bypass.occurredAt, env().SERIAL_YEAR_TZ)}\n` +
                     `  Why:        ${bypass.reason}\n`
                   : '') +
-                `\nDriver\n` +
-                `  Name:       ${signOff.driver.driverName}\n` +
-                `  Phone:      ${signOff.driver.driverPhone}\n` +
-                `  Email:      ${signOff.driver.driverEmail}\n` +
+                (signOff.driver.driverName === null
+                  ? `\nDriver:       not recorded\n`
+                  : `\nDriver\n` +
+                    `  Name:       ${signOff.driver.driverName}\n` +
+                    `  Phone:      ${signOff.driver.driverPhone}\n` +
+                    `  Email:      ${signOff.driver.driverEmail}\n`) +
                 `\nAttached: the ${bypass.reason ? '' : 'signed '}delivery note` +
                 (prepared.columns ? ' and the photo of the cylinders' : '') +
                 '.',

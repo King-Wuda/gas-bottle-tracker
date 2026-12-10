@@ -12,8 +12,9 @@ import { z } from 'zod';
  * object set, so every rule, email and piece of paperwork is the same as a live one.
  *
  * What a bypass relaxes, and only because nobody is standing there any more: the
- * driver's signature and the photo. Who the driver was is still required. Who may
- * record one is `canOverrideEvidence` — a bypass is an override.
+ * driver's signature, the photo, and the driver themselves — named if known, left
+ * out if not (`checkDriverSignOff`). Who may record one is `canOverrideEvidence` — a
+ * bypass is an override.
  */
 export const bypassSchema = z.object({
   /** When it physically happened. Becomes each movement event's `deviceAt`. */

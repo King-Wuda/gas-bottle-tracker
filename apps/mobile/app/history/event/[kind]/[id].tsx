@@ -93,6 +93,8 @@ export default function EventDetail() {
             label={event.kind === 'TRANSFER' ? 'Driver' : 'Collected by'}
             value={event.driverName}
           />
+        ) : event.bypass && (event.kind === 'TRANSFER' || event.kind === 'RETURN') ? (
+          <Row label="Driver" value="Not recorded" />
         ) : null}
         {event.driverPhone ? <Row label="Driver phone" value={event.driverPhone} /> : null}
         {event.driverEmail ? <Row label="Driver email" value={event.driverEmail} /> : null}

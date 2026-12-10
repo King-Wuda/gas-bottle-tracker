@@ -24,7 +24,7 @@ export function DriverSignOffForm({
 }: {
   driver: DriverSignOff;
   submitting: boolean;
-  /** False on a bypass: who the driver was, but no signature pad — they are not here. */
+  /** False on a bypass: no signature pad — the driver is not here. */
   withSignature?: boolean;
 }) {
   const options = driver.profiles.map((d) => ({ value: d.id, label: d.fullName }));
@@ -34,71 +34,88 @@ export function DriverSignOffForm({
     <>
       <Card>
         <Text style={type.heading}>Collection driver</Text>
-        <Select
-          label="Registered driver"
-          placeholder="Choose the driver"
-          options={options}
-          value={driver.unregistered ? null : driver.selectedId}
-          onChange={driver.select}
-          disabled={submitting || driver.unregistered}
-          disabledHint={
-            driver.unregistered ? 'Untick “Driver not registered” to choose one.' : undefined
-          }
-          footer={
-            !driver.unregistered && driver.selected ? (
-              <Text style={styles.hint}>
-                {driver.selected.phone} · {driver.selected.email}
-              </Text>
-            ) : noProfiles && !driver.unregistered ? (
-              <Text style={styles.hint}>
-                No drivers are registered yet. A project manager adds them under Admin console →
-                Drivers.
-              </Text>
-            ) : null
-          }
-        />
-        <Checkbox
-          label="Driver not registered"
-          hint="Enter their name, email and phone number instead."
-          value={driver.unregistered}
-          onChange={driver.setUnregistered}
-          disabled={submitting}
-        />
-        {driver.unregistered ? (
-          <View>
-            <Field
-              label="Name and surname"
-              value={driver.driverName}
-              onChangeText={driver.setDriverName}
-              autoCapitalize="words"
-              placeholder="e.g. Bongani Zulu"
-              editable={!submitting}
-            />
-            <Field
-              label="Email address"
-              value={driver.driverEmail}
-              onChangeText={driver.setDriverEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoComplete="email"
-              autoCorrect={false}
-              placeholder="e.g. bongani@example.com"
-              editable={!submitting}
-              error={driver.driverEmailInvalid ? 'That does not look like an email address.' : null}
-            />
-            <Field
-              label="Phone number"
-              value={driver.driverPhone}
-              onChangeText={driver.setDriverPhone}
-              keyboardType="phone-pad"
-              autoComplete="tel"
-              autoCorrect={false}
-              placeholder="e.g. 082 555 0199"
-              editable={!submitting}
-              error={driver.driverPhoneInvalid ? 'That does not look like a phone number.' : null}
-            />
-          </View>
+        {driver.optional ? (
+          <Checkbox
+            label="Driver not known"
+            hint="Nobody remembers who drove. The record will say the driver was not recorded."
+            value={driver.notKnown}
+            onChange={driver.setNotKnown}
+            disabled={submitting}
+          />
         ) : null}
+        {driver.notKnown ? null : (
+          <>
+            <Select
+              label="Registered driver"
+              placeholder="Choose the driver"
+              options={options}
+              value={driver.unregistered ? null : driver.selectedId}
+              onChange={driver.select}
+              disabled={submitting || driver.unregistered}
+              disabledHint={
+                driver.unregistered ? 'Untick “Driver not registered” to choose one.' : undefined
+              }
+              footer={
+                !driver.unregistered && driver.selected ? (
+                  <Text style={styles.hint}>
+                    {driver.selected.phone} · {driver.selected.email}
+                  </Text>
+                ) : noProfiles && !driver.unregistered ? (
+                  <Text style={styles.hint}>
+                    No drivers are registered yet. A project manager adds them under Admin console →
+                    Drivers.
+                  </Text>
+                ) : null
+              }
+            />
+            <Checkbox
+              label="Driver not registered"
+              hint="Enter their name, email and phone number instead."
+              value={driver.unregistered}
+              onChange={driver.setUnregistered}
+              disabled={submitting}
+            />
+            {driver.unregistered ? (
+              <View>
+                <Field
+                  label="Name and surname"
+                  value={driver.driverName}
+                  onChangeText={driver.setDriverName}
+                  autoCapitalize="words"
+                  placeholder="e.g. Bongani Zulu"
+                  editable={!submitting}
+                />
+                <Field
+                  label="Email address"
+                  value={driver.driverEmail}
+                  onChangeText={driver.setDriverEmail}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoComplete="email"
+                  autoCorrect={false}
+                  placeholder="e.g. bongani@example.com"
+                  editable={!submitting}
+                  error={
+                    driver.driverEmailInvalid ? 'That does not look like an email address.' : null
+                  }
+                />
+                <Field
+                  label="Phone number"
+                  value={driver.driverPhone}
+                  onChangeText={driver.setDriverPhone}
+                  keyboardType="phone-pad"
+                  autoComplete="tel"
+                  autoCorrect={false}
+                  placeholder="e.g. 082 555 0199"
+                  editable={!submitting}
+                  error={
+                    driver.driverPhoneInvalid ? 'That does not look like a phone number.' : null
+                  }
+                />
+              </View>
+            ) : null}
+          </>
+        )}
       </Card>
 
       {withSignature ? (

@@ -211,7 +211,8 @@ export interface DeliveryNoteMeta {
   siteName: string;
   /** "7 × Nitrogen (Afrox), 4 × Argon (Air Products)" — the batch is no longer one gas. */
   contents: string;
-  driverName: string;
+  /** Null only on a bypass that did not name a driver. */
+  driverName: string | null;
   /** Off whatever document the driver presented. Null on returns that predate ID
    *  capture — printed as such, rather than left blank as if nobody had looked. */
   driverIdNumber: string | null;
@@ -299,7 +300,7 @@ export async function renderDeliveryNote(
   } else {
     line('Returned', fmt(meta.returnedAt));
   }
-  line('Driver', meta.driverName);
+  line('Driver', meta.driverName ?? 'Not recorded');
   line('Driver phone', meta.driverPhone ?? 'Not recorded');
   line('Driver email', meta.driverEmail ?? 'Not recorded');
   // The ID number was asked for until driver profiles replaced it; older notes keep it.
@@ -433,7 +434,7 @@ export async function renderDeliveryNote(
   doc
     .fontSize(11)
     .fillColor('#000')
-    .text(meta.driverName, MARGIN, sigY + 108);
+    .text(meta.driverName ?? 'Driver not recorded', MARGIN, sigY + 108);
   // Under the name rather than beside it: the right half of this band now holds the
   // ID document, and the timestamp used to be printed straight over the bottom of it.
   doc

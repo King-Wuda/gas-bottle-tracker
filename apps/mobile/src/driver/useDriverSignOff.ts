@@ -28,6 +28,11 @@ export interface DriverSignOff {
   selectedId: string | null;
   select: (id: string) => void;
   selected: CachedDriver | null;
+  /** True on a bypass, where the driver may be left out. */
+  optional: boolean;
+  /** Ticked (bypass only): nobody knows who drove, so no driver is recorded. */
+  notKnown: boolean;
+  setNotKnown: (v: boolean) => void;
   /** Ticked: the driver is not registered and their details are typed in. */
   unregistered: boolean;
   setUnregistered: (v: boolean) => void;
@@ -57,18 +62,24 @@ export interface DriverSignOff {
 
 /**
  * @param signature  false on a bypass, recorded after the fact with no driver there to
- *                   sign: who the driver was is still required, the signature is not,
- *                   and `build` sends `signaturePng: null`.
+ *                   sign: `build` sends `signaturePng: null`.
+ * @param optional   true on a bypass, where nobody may remember who drove: ticking
+ *                   "Driver not known" sends no driver at all. Otherwise one is
+ *                   required, the same as the server's `checkDriverSignOff`.
  */
 export function useDriverSignOff({
   online,
   signature: wantSignature = true,
+  optional = false,
 }: {
   online: boolean;
   signature?: boolean;
+  optional?: boolean;
 }): DriverSignOff {
   const { drivers: profiles, loaded: profilesLoaded } = useDriverProfiles({ online });
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [notKnownTicked, setNotKnown] = useState(false);
+  const notKnown = optional && notKnownTicked;
   const [unregistered, setUnregistered] = useState(false);
   const [driverName, setDriverName] = useState('');
   const [driverEmail, setDriverEmail] = useState('');
@@ -93,25 +104,30 @@ export function useDriverSignOff({
   const emailOk = driverEmailSchema.safeParse(driverEmail).success;
   const phoneOk = driverPhoneSchema.safeParse(driverPhone).success;
 
-  const blocker = !unregistered
-    ? selected
-      ? null
-      : profiles.length === 0
-        ? 'Tick “Driver not registered” and enter their details'
-        : 'Choose the driver'
-    : driverName.trim().length === 0
-      ? 'Enter the driver’s name and surname'
-      : !emailOk
-        ? 'Enter the driver’s email address'
-        : !phoneOk
-          ? 'Enter the driver’s phone number'
-          : null;
+  const blocker = notKnown
+    ? null
+    : !unregistered
+      ? selected
+        ? null
+        : profiles.length === 0
+          ? 'Tick “Driver not registered” and enter their details'
+          : 'Choose the driver'
+      : driverName.trim().length === 0
+        ? 'Enter the driver’s name and surname'
+        : !emailOk
+          ? 'Enter the driver’s email address'
+          : !phoneOk
+            ? 'Enter the driver’s phone number'
+            : null;
   const blockerWithSignature =
     blocker ?? (signed || !wantSignature ? null : 'The driver must sign above');
 
   return {
     profiles,
     profilesLoaded,
+    optional,
+    notKnown,
+    setNotKnown,
     selectedId,
     select: setSelectedId,
     selected,
@@ -142,6 +158,15 @@ export function useDriverSignOff({
         // as the proof that a named person took the cylinders. See signature/raster.ts.
         if (raster.inkedPixels === 0) return null;
         signaturePng = raster.dataUrl;
+      }
+      if (notKnown) {
+        return {
+          driverId: null,
+          driverName: null,
+          driverEmail: null,
+          driverPhone: null,
+          signaturePng,
+        };
       }
       if (!unregistered && selected) {
         return {
