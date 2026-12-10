@@ -87,6 +87,22 @@ const EnvSchema = z
     RESEND_API_KEY: z.string().optional(),
     /** Same: a server secret. Required when MAILER=brevo. */
     BREVO_API_KEY: z.string().optional(),
+    /**
+     * Extra addresses that get a copy of EVERY email sent to a project manager (QR
+     * sheet, resent QR sheet, transfer notice, delivery note), comma-separated. For
+     * whoever is testing the app and wants to see what managers see without signing in
+     * as each of them. Empty (the default) copies nobody. See `copyToWatchers`.
+     */
+    PM_EMAIL_COPY_TO: z
+      .string()
+      .default('')
+      .transform((v) =>
+        v
+          .split(',')
+          .map((a) => a.trim().toLowerCase())
+          .filter((a) => a.length > 0),
+      )
+      .pipe(z.array(z.string().email('PM_EMAIL_COPY_TO must be email addresses'))),
 
     // storage (M2/M4)
     STORAGE_DIR: z.string().default('./var/storage'),

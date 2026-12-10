@@ -20,7 +20,7 @@ import {
 } from '../services/cages.js';
 import { env } from '../env.js';
 import { checkBypass } from '../services/bypass.js';
-import { copyToStoresManagers, transferNotice } from '../services/notices.js';
+import { copyToStoresManagers, copyToWatchers, transferNotice } from '../services/notices.js';
 
 /** Thrown to roll the transaction back when nothing survived validation, so no
  *  orphan Transfer row is left behind for a submission that moved no cylinders. */
@@ -497,6 +497,14 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
               bodyText: notice.text,
               payload: { transferId: transfer.id },
               alreadyTo: pmEmail,
+            });
+            await copyToWatchers(tx, {
+              type: 'TRANSFER_NOTICE',
+              subject: notice.subject,
+              bodyText: notice.text,
+              payload: { transferId: transfer.id },
+              alreadyTo: pmEmail,
+              storesCopied: true,
             });
 
             return { transferId: transfer.id, rejected };

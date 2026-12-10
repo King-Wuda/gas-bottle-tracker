@@ -16,7 +16,7 @@ import {
 import { prisma, Prisma } from '../db.js';
 import { env } from '../env.js';
 import { allocateSerials } from '../services/serial.js';
-import { copyToStoresManagers } from '../services/notices.js';
+import { copyToStoresManagers, copyToWatchers } from '../services/notices.js';
 import {
   batchInclude,
   batchRelations,
@@ -305,6 +305,14 @@ export async function batchRoutes(app: FastifyInstance): Promise<void> {
               payload: { batchId: batch.id },
               alreadyTo: manager.email,
             });
+            await copyToWatchers(tx, {
+              type: 'QR_SHEET',
+              subject: sheet.subject,
+              bodyText: sheet.bodyText,
+              payload: { batchId: batch.id },
+              alreadyTo: manager.email,
+              storesCopied: true,
+            });
 
             return { batchId: batch.id, serials: allSerials };
           },
@@ -480,22 +488,30 @@ export async function batchRoutes(app: FastifyInstance): Promise<void> {
       `;
         if (rows.length === 0) return null;
 
-        await tx.outboundEmail.create({
-          data: qrSheetEmail({
-            // The snapshot, not the manager's current address: a resend must reproduce
-            // the original delivery, not silently redirect it somewhere new.
-            to: batch.projectManagerEmail,
-            batchId: batch.id,
-            projectNumber: batch.project.projectNumber,
-            siteName: batch.site.client.name,
-            siteLocation: batch.site.location,
-            lines: batch.lines.map((l) => ({
-              quantity: l.quantity,
-              gasTypeName: l.gasType.name,
-            })),
-            serials,
-            resend: true,
-          }),
+        const sheet = qrSheetEmail({
+          // The snapshot, not the manager's current address: a resend must reproduce
+          // the original delivery, not silently redirect it somewhere new.
+          to: batch.projectManagerEmail,
+          batchId: batch.id,
+          projectNumber: batch.project.projectNumber,
+          siteName: batch.site.client.name,
+          siteLocation: batch.site.location,
+          lines: batch.lines.map((l) => ({
+            quantity: l.quantity,
+            gasTypeName: l.gasType.name,
+          })),
+          serials,
+          resend: true,
+        });
+        await tx.outboundEmail.create({ data: sheet });
+        // Stores is not copied on a resend; the testing copy is.
+        await copyToWatchers(tx, {
+          type: 'QR_SHEET',
+          subject: sheet.subject,
+          bodyText: sheet.bodyText,
+          payload: { batchId: batch.id },
+          alreadyTo: batch.projectManagerEmail,
+          storesCopied: false,
         });
         return rows[0]!;
       });

@@ -227,6 +227,11 @@ saving batches while the project manager quietly stops receiving anything.
 
 `EMAIL_FROM` and `MAIL_FROM` name the same thing — `EMAIL_FROM` wins when both are set.
 
+`PM_EMAIL_COPY_TO` (comma-separated) gets a copy of every email sent to a project
+manager — the QR sheet (and its resends), every transfer notice and every delivery
+note — with the same attachments. It is for whoever is testing the app; empty copies
+nobody. `render.yaml` sets it.
+
 **No domain yet?** Gmail SMTP with an App Password (requires 2FA on the account) works
 through the existing `nodemailer` path — set `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`
 and the account credentials. It is rate-limited and unsuitable for production: treat it

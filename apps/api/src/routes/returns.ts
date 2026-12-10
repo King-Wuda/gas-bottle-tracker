@@ -19,7 +19,7 @@ import { readIdNumber } from '../services/idOcr.js';
 import { preparePhoto } from '../services/photo.js';
 import { toPhotoDto, type PhotoRow } from '../services/photoView.js';
 import { resolveScans, scanRejection } from '../services/scans.js';
-import { copyToStoresManagers } from '../services/notices.js';
+import { copyToStoresManagers, copyToWatchers } from '../services/notices.js';
 
 /** Rolls the transaction back when nothing survived validation, so a submission that
  *  returned no cylinder leaves neither a ReturnRecord nor a queued email. */
@@ -395,6 +395,14 @@ export async function returnRoutes(app: FastifyInstance): Promise<void> {
               bodyText: note.bodyText,
               payload: { returnRecordId: record.id },
               alreadyTo: note.to,
+            });
+            await copyToWatchers(tx, {
+              type: 'DELIVERY_NOTE',
+              subject: note.subject,
+              bodyText: note.bodyText,
+              payload: { returnRecordId: record.id },
+              alreadyTo: note.to,
+              storesCopied: true,
             });
 
             return { returnRecordId: record.id, rejected };

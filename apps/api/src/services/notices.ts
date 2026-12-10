@@ -107,6 +107,53 @@ export async function transferNotice(
 }
 
 /**
+ * Every email to a project manager is also queued to the `PM_EMAIL_COPY_TO`
+ * addresses — the same email and attachments, marked `copy: 'watch'`, so whoever is
+ * testing sees exactly what a manager got. Called beside `copyToStoresManagers`, and
+ * also on a resent QR sheet, which stores is not copied on.
+ */
+export async function copyToWatchers(
+  tx: Prisma.TransactionClient,
+  email: {
+    type: 'QR_SHEET' | 'TRANSFER_NOTICE' | 'DELIVERY_NOTE';
+    subject: string;
+    bodyText: string;
+    payload: Record<string, string | boolean>;
+    alreadyTo: string;
+    /** False where stores is NOT copied (a resent QR sheet), so a watcher who is also
+     *  a stores manager still gets it. */
+    storesCopied: boolean;
+  },
+): Promise<number> {
+  const watchers = env().PM_EMAIL_COPY_TO;
+  if (watchers.length === 0) return 0;
+  // Nobody gets it twice: not the manager it was sent to, and not a stores manager
+  // who already has their own copy of this email.
+  const stores = email.storesCopied
+    ? await tx.user.findMany({
+        where: { role: 'STORES_MANAGER', active: true, deletedAt: null },
+        select: { email: true },
+      })
+    : [];
+  const skip = new Set([
+    email.alreadyTo.trim().toLowerCase(),
+    ...stores.map((m) => m.email.trim().toLowerCase()),
+  ]);
+  const to = [...new Set(watchers)].filter((address) => !skip.has(address));
+  if (to.length === 0) return 0;
+  await tx.outboundEmail.createMany({
+    data: to.map((address) => ({
+      to: address,
+      type: email.type,
+      subject: email.subject,
+      bodyText: email.bodyText,
+      payload: { ...email.payload, copy: 'watch' },
+    })),
+  });
+  return to.length;
+}
+
+/**
  * Every active stores manager gets a copy of each event email — a new batch's QR sheet,
  * every transfer notice and every return's delivery note — so stores knows what is
  * coming in and going out without waiting to be told.

@@ -291,7 +291,8 @@ export async function emailDeliveryFor(batchId: string): Promise<EmailDelivery |
     },
     take: 20,
   });
-  const row = rows.find((r) => (r.payload as { copy?: string } | null)?.copy !== 'stores');
+  // The manager's own email, not a stores or testing copy of it.
+  const row = rows.find((r) => (r.payload as { copy?: string } | null)?.copy === undefined);
   if (!row) return null;
   return {
     status: row.status,

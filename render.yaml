@@ -100,3 +100,9 @@ services:
         sync: false
       - key: MAIL_FROM
         sync: false
+
+      # A copy of every email a project manager gets (QR sheet, transfer notice,
+      # delivery note), for the person testing the app. Comma-separate several; remove
+      # the value to copy nobody. Stores managers are copied separately and always.
+      - key: PM_EMAIL_COPY_TO
+        value: mashabaindustriesllc@gmail.com
