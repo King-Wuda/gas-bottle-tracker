@@ -20,19 +20,19 @@ Most code already satisfies this for free: everything under `apps/mobile/app/` a
 files that deliberately branch on `Platform.OS`. After any mobile change, check whether it
 touches one of these:
 
-| File                                          | Web                                  | Native                     |
-| --------------------------------------------- | ------------------------------------ | -------------------------- |
-| `apps/mobile/src/db/index.ts`                 | in-memory store (does not persist)   | expo-sqlite                |
-| `apps/mobile/src/auth/tokenStore.ts`          | `localStorage`                       | expo-secure-store          |
-| `apps/mobile/app/queue.tsx`                   | `confirm()`                          | `Alert.alert`              |
-| `apps/mobile/src/ui/confirm.ts`               | `confirm()` / `prompt()`             | `Alert.alert` / `.prompt`  |
-| `apps/mobile/src/components/Scanner.tsx`      | getUserMedia + BarcodeDetector       | native camera scanner      |
-| `apps/mobile/src/components/PhotoCapture.tsx` | canvas frame from getUserMedia       | device camera file         |
-| `apps/mobile/src/photo/capture.ts`            | `navigator.geolocation` (HTTPS only) | Play Services / GPS        |
-| `apps/mobile/app/login.tsx`                   | (no-op)                              | iOS `KeyboardAvoidingView` |
-| `apps/mobile/app/new/index.tsx`               | (no-op)                              | iOS `KeyboardAvoidingView` |
-| `apps/mobile/src/components/SignaturePad.tsx` | needs `touchAction: 'none'`          | style key ignored          |
-| `apps/mobile/src/sound/index.ts`              | blocked until a user gesture         | plays whenever asked       |
+| File                                          | Web                                    | Native                     |
+| --------------------------------------------- | -------------------------------------- | -------------------------- |
+| `apps/mobile/src/db/index.ts`                 | in-memory store (does not persist)     | expo-sqlite                |
+| `apps/mobile/src/auth/tokenStore.ts`          | `localStorage`                         | expo-secure-store          |
+| `apps/mobile/app/queue.tsx`                   | `confirm()`                            | `Alert.alert`              |
+| `apps/mobile/src/ui/confirm.ts`               | `confirm()` / `prompt()`               | `Alert.alert` / `.prompt`  |
+| `apps/mobile/src/components/QrCamera.tsx`     | own getUserMedia + zxing-wasm (`.web`) | native camera scanner      |
+| `apps/mobile/src/components/PhotoCapture.tsx` | canvas frame from getUserMedia         | device camera file         |
+| `apps/mobile/src/photo/capture.ts`            | `navigator.geolocation` (HTTPS only)   | Play Services / GPS        |
+| `apps/mobile/app/login.tsx`                   | (no-op)                                | iOS `KeyboardAvoidingView` |
+| `apps/mobile/app/new/index.tsx`               | (no-op)                                | iOS `KeyboardAvoidingView` |
+| `apps/mobile/src/components/SignaturePad.tsx` | needs `touchAction: 'none'`            | style key ignored          |
+| `apps/mobile/src/sound/index.ts`              | blocked until a user gesture           | plays whenever asked       |
 
 None of the last four branch on `Platform.OS` in our own source — they differ inside
 `expo-camera` / `expo-location` / `expo-image-manipulator` / `expo-audio`, or in what the

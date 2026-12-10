@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { CameraView, useCameraPermissions } from 'expo-camera';
+import { useCameraPermissions } from 'expo-camera';
+import { QrCamera } from './QrCamera';
 import { playCue } from '../sound';
 import { colors, radius, space, type } from '../ui/theme';
 
@@ -24,10 +25,12 @@ const REPEAT_SUPPRESS_MS = 1500;
 export function Scanner({ onScan, footer }: ScannerProps) {
   const [permission, requestPermission] = useCameraPermissions();
   const [last, setLast] = useState<ScanOutcome | null>(null);
+  /** Set when the camera or the decoder could not start — said, not swallowed. */
+  const [cameraError, setCameraError] = useState<string | null>(null);
   const seen = useRef(new Map<string, number>());
 
   const handle = useCallback(
-    ({ data }: { data: string }) => {
+    (data: string) => {
       const now = Date.now();
       const previous = seen.current.get(data);
       if (previous && now - previous < REPEAT_SUPPRESS_MS) return;
@@ -70,16 +73,13 @@ export function Scanner({ onScan, footer }: ScannerProps) {
   return (
     <View style={styles.wrap}>
       <View style={styles.viewfinder}>
-        <CameraView
-          style={StyleSheet.absoluteFill}
-          facing="back"
-          barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-          onBarcodeScanned={handle}
-        />
+        <QrCamera onCode={handle} onError={setCameraError} />
         <View style={styles.reticle} pointerEvents="none" />
       </View>
 
-      {last ? (
+      {cameraError ? (
+        <ScanFeedback outcome={{ kind: 'invalid', reason: cameraError }} />
+      ) : last ? (
         <ScanFeedback outcome={last} />
       ) : (
         <Text style={styles.note}>Point at a cylinder’s QR label.</Text>

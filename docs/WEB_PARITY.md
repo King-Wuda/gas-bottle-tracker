@@ -94,16 +94,16 @@ deliverable, and it must not drift.
 This is mostly automatic — `apps/mobile/app/` and `apps/mobile/src/` compile to both targets
 from one source. Divergence is confined to files that branch on `Platform.OS`:
 
-| File                                 | Web                              | Native                      |
-| ------------------------------------ | -------------------------------- | --------------------------- |
-| `src/db/index.ts`                    | in-memory store                  | expo-sqlite                 |
-| `src/auth/tokenStore.ts`             | `localStorage`                   | expo-secure-store           |
-| `app/queue.tsx`                      | `confirm()`                      | `Alert.alert`               |
-| `src/components/Scanner.tsx`         | getUserMedia + `BarcodeDetector` | native camera scanner       |
-| `app/login.tsx`, `app/new/index.tsx` | no-op                            | iOS `KeyboardAvoidingView`  |
-| `src/components/SignaturePad.tsx`    | needs `touchAction: 'none'`      | style key ignored           |
-| `src/sound/index.ts`                 | blocked until a user gesture     | plays whenever asked        |
-| `src/config.ts`                      | API defaults to the page origin  | needs `EXPO_PUBLIC_API_URL` |
+| File                                 | Web                                    | Native                      |
+| ------------------------------------ | -------------------------------------- | --------------------------- |
+| `src/db/index.ts`                    | in-memory store                        | expo-sqlite                 |
+| `src/auth/tokenStore.ts`             | `localStorage`                         | expo-secure-store           |
+| `app/queue.tsx`                      | `confirm()`                            | `Alert.alert`               |
+| `src/components/QrCamera.tsx`        | getUserMedia + zxing-wasm (`.web.tsx`) | native camera scanner       |
+| `app/login.tsx`, `app/new/index.tsx` | no-op                                  | iOS `KeyboardAvoidingView`  |
+| `src/components/SignaturePad.tsx`    | needs `touchAction: 'none'`            | style key ignored           |
+| `src/sound/index.ts`                 | blocked until a user gesture           | plays whenever asked        |
+| `src/config.ts`                      | API defaults to the page origin        | needs `EXPO_PUBLIC_API_URL` |
 
 Three of these branch inside a dependency rather than in our own `Platform.OS` check —
 `expo-camera`, `expo-location` and `expo-image-manipulator` each ship a `.web` implementation.
@@ -118,11 +118,17 @@ Passing on web does **not** mean passing on device. Eleven things genuinely diff
    the outbox is wiped by a page reload. On device it is SQLite and survives a restart. Any
    sync-queue or offline-durability behaviour must be reasoned through on the SQLite path —
    the browser cannot demonstrate it.
-2. **QR scanning.** Native uses the platform scanner. Web uses `getUserMedia` plus the
-   `BarcodeDetector` API, falling back to the `barcode-detector` polyfill (a transitive
-   dependency of `expo-camera`) in browsers without it — Safari among them. That fallback path
-   is unverified in a real browser; if scanning fails on Safari, check whether the polyfill
-   chunk actually loads before suspecting the app.
+2. **QR scanning.** Native uses the platform scanner (expo-camera, `QrCamera.tsx`). Web
+   does NOT use expo-camera's web scanner: on iPhone Safari it decoded nothing from a sharp
+   label that Chromium read from the same pixels (it grabs frames with
+   `createImageBitmap(video)`, asks for no resolution so iOS sends 640x480, fetches its
+   decoder from jsDelivr, and swallows every error). `QrCamera.web.tsx` instead asks for
+   1920x1080, copies the visible part of each frame through a `<canvas>`, and decodes it with
+   `zxing-wasm` — the same decoder, served from our own origin
+   (`scripts/copy-web-assets.mjs` puts `zxing_reader.wasm` into `dist-web`, so the export
+   script must keep running it). A camera or decoder that fails to start is shown on screen.
+   Verified in Chromium with a fake camera, including a frame from a real iPhone; still to
+   be confirmed on an iPhone itself.
 3. **Token storage.** `localStorage` on web is readable by any script on the origin;
    expo-secure-store on device is Keychain/Keystore-backed. Never conclude anything about token
    security from web behaviour.
