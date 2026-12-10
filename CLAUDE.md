@@ -237,6 +237,13 @@ same email and attachments, payload marked `copy: 'stores'`. `emailDeliveryFor` 
 copies, so the batch screen keeps reporting the project manager's QR sheet. Tests about
 the PM's own email filter them out with `notStoresCopy` (test/helpers.ts).
 
+**The tester is copied too.** `PM_EMAIL_COPY_TO` (env, comma-separated; `render.yaml`
+sets it to the account the app is tested from) gets every email a project manager
+gets — those three, plus a resent QR sheet — via `copyToWatchers`, marked
+`copy: 'watch'`. It skips the manager's own address and, where stores was copied, any
+stores manager. Empty by default, so the test suite sees no extra rows unless a test
+sets it. `emailDeliveryFor` ignores every copy, whichever kind.
+
 **Cages and full/empty live on the cylinder, and only in stores.** `Cylinder.cage` is
 1-3 and the `Cylinder_cage_only_in_stores` CHECK refuses one on anything not
 `IN_STORES`, so every path that moves a cylinder out of stores must clear it (the
