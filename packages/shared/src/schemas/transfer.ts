@@ -8,6 +8,7 @@ import {
   PHOTO_REQUIRED_MESSAGE,
 } from './photo';
 import { driverSignOffDtoFields, driverSignOffFields, signaturePngSchema } from './driver';
+import { bypassDtoSchema, bypassSubmissionFields, SIGNATURE_REQUIRED_MESSAGE } from './bypass';
 
 export const destinationTypeSchema = z.enum(['SITE', 'STORES']);
 export type DestinationType = z.infer<typeof destinationTypeSchema>;
@@ -43,7 +44,7 @@ export const transferDestinationSchema = z.discriminatedUnion('type', [
 export type TransferDestination = z.infer<typeof transferDestinationSchema>;
 
 /**
- * Serials a PROJECT_MANAGER moved WITHOUT a physical scan.
+ * Serials a manager moved WITHOUT a physical scan (`canOverrideEvidence`).
  *
  * Kept as its own field rather than a nullable `qrPayload` on `scanInputSchema`, so
  * "a scan is always a camera-verified signed payload" stays true with no exceptions
@@ -64,7 +65,7 @@ export const createTransferRequestSchema = z
     destination: transferDestinationSchema,
     /** Camera-verified scans. May be empty only when `overrideSerials` is not. */
     scans: z.array(scanInputSchema).max(500).default([]),
-    /** PROJECT_MANAGER only — 403 for every other role. */
+    /** PROJECT_MANAGER or STORES_MANAGER only (`canOverrideEvidence`) — 403 for every other role. */
     overrideSerials: overrideSerialsSchema.default([]),
     /**
      * Reassign the batch to a different project manager as part of this move.
@@ -98,13 +99,24 @@ export const createTransferRequestSchema = z
       .array(z.string().regex(SERIAL_CODE_RE, 'Not a cylinder serial code'))
       .max(500)
       .default([]),
-    signaturePng: signaturePngSchema,
+    /** Null only on a bypass, recorded after the fact with nobody there to sign. */
+    signaturePng: signaturePngSchema.nullable().default(null),
+    ...bypassSubmissionFields,
   })
   .refine((t) => t.scans.length + t.overrideSerials.length > 0, {
     message: 'Nothing to transfer: scan at least one cylinder.',
     path: ['scans'],
   })
-  .refine(hasPhotoEvidence, { message: PHOTO_REQUIRED_MESSAGE, path: ['photo'] });
+  // A bypass is recorded after the fact: no photo to take and nobody to sign. Live
+  // submissions still need both.
+  .refine((t) => t.bypass !== null || hasPhotoEvidence(t), {
+    message: PHOTO_REQUIRED_MESSAGE,
+    path: ['photo'],
+  })
+  .refine((t) => t.bypass !== null || t.signaturePng !== null, {
+    message: SIGNATURE_REQUIRED_MESSAGE,
+    path: ['signaturePng'],
+  });
 export type CreateTransferRequest = z.infer<typeof createTransferRequestSchema>;
 
 /** Why one scanned serial could not be moved. The app highlights that row rather
@@ -150,6 +162,8 @@ export const transferDtoSchema = z.object({
   /** Null only when an admin overrode the camera. */
   photo: batchPhotoDtoSchema.nullable(),
   photoOverridden: z.boolean(),
+  /** Set when this was recorded after the fact without a scan. */
+  bypass: bypassDtoSchema,
   ...driverSignOffDtoFields,
 });
 export type TransferDto = z.infer<typeof transferDtoSchema>;

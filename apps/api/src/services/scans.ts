@@ -48,12 +48,18 @@ export interface ResolveOptions {
    * since requiring initialization to initialize would be a deadlock.
    */
   requireInitialized?: boolean;
+  /**
+   * When the overridden serials physically moved, recorded as their `deviceAt`. A
+   * bypass passes the time it says the move happened; everything else leaves it to
+   * default to now, which is when the manager asserted them.
+   */
+  overrideAt?: Date;
 }
 
 /**
  * @param batchId  the batch the user selected — a scan for any other batch is rejected
  *                 rather than silently moved (Workflow B acts on ONE active batch).
- * @param overrideSerials  serials a PROJECT_MANAGER asserted without scanning. The caller is
+ * @param overrideSerials  serials a manager asserted without scanning. The caller is
  *                 responsible for having checked the role FIRST; this function
  *                 assumes that check has passed. They skip signature verification —
  *                 that is the whole point of an override — but every other rule
@@ -67,7 +73,7 @@ export async function resolveScans(
   overrideSerials: string[] = [],
   options: ResolveOptions = {},
 ): Promise<ScanResolution> {
-  const { requireInitialized = true } = options;
+  const { requireInitialized = true, overrideAt = new Date() } = options;
   const rejected: ScanRejection[] = [];
   const candidates = new Map<string, { scannedAt: Date; overridden: boolean }>();
 
@@ -107,7 +113,6 @@ export async function resolveScans(
   // A serial that was genuinely scanned AND also listed as an override keeps the
   // scan: real evidence outranks an assertion, and quietly downgrading it would
   // understate what the operator actually did.
-  const overrideAt = new Date();
   for (const serialCode of overrideSerials) {
     if (candidates.has(serialCode)) continue;
     candidates.set(serialCode, { scannedAt: overrideAt, overridden: true });

@@ -82,15 +82,16 @@ export type BatchPhotoImageResponse = z.infer<typeof batchPhotoImageResponseSche
  * The photo half of every scan submission.
  *
  * `photoOverride` is the same idea as `overrideSerials`, applied to the camera: an
- * A PROJECT_MANAGER can submit without a photo when the camera is the thing that has failed, and
- * the record says an admin waved it through rather than showing a submission that
+ * A manager can submit without a photo when the camera is the thing that has failed
+ * (`canOverrideEvidence`: a project manager for anything, a stores manager for a transfer
+ * or a return), and the record says a manager waved it through rather than showing a submission that
  * looks like it was photographed. Every other role is refused (403), never silently
  * accepted — an override that looked like a photo would quietly devalue every real
  * photo in the system.
  */
 export const photoSubmissionFields = {
   photo: capturedPhotoSchema.nullable().default(null),
-  /** PROJECT_MANAGER only — 403 for every other role. */
+  /** Managers only, by movement (`canOverrideEvidence`) — 403 for every other role. */
   photoOverride: z.boolean().default(false),
 } as const;
 

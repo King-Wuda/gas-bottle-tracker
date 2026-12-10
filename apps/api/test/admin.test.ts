@@ -14,7 +14,6 @@ import {
   supplierForGas,
   testPhoto,
   uniqueProjectNumber,
-  testDriverContact,
   testSignOff,
   batchGasCages,
 } from './helpers.js';
@@ -922,7 +921,7 @@ describe('scan override', () => {
     expect(stillHome).toBe(1);
   });
 
-  it('refuses an override from a technician or a stores manager', async () => {
+  it('refuses an override from a technician', async () => {
     const { batchId, serials } = await makeBatch([{ gasTypeId: nitrogenId, quantity: 1 }]);
 
     const transfer = await app.inject({
@@ -946,24 +945,50 @@ describe('scan override', () => {
     expect(await prisma.cylinder.count({ where: { batchId, status: { not: 'IN_STORES' } } })).toBe(
       0,
     );
+  });
+
+  it('lets a stores manager transfer and return without a scan, marked as unscanned', async () => {
+    const { batchId, serials } = await makeBatch([{ gasTypeId: nitrogenId, quantity: 2 }]);
+
+    const transfer = await app.inject({
+      method: 'POST',
+      url: '/transfers',
+      headers: bearer(storesToken),
+      payload: {
+        ...testSignOff(),
+        photo: testPhoto(),
+        batchId,
+        clientRequestId: randomUUID(),
+        destination: { type: 'SITE', siteId },
+        scans: [],
+        overrideSerials: [serials[0]!],
+      },
+    });
+    expect(transfer.statusCode).toBe(201);
+    expect(transfer.json().transfer.overriddenSerials).toEqual([serials[0]!]);
 
     const ret = await app.inject({
       method: 'POST',
       url: '/returns',
       headers: bearer(storesToken),
       payload: {
+        ...testSignOff(),
         photo: testPhoto(),
         batchId,
         clientRequestId: randomUUID(),
         scans: [],
-        overrideSerials: [serials[0]!],
-        driverName: 'Sipho',
-        driverPhone: '082 555 0199',
-        ...testDriverContact(),
-        signaturePng: 'x'.repeat(100),
+        overrideSerials: [serials[1]!],
       },
     });
-    expect(ret.statusCode).toBe(403);
+    expect(ret.statusCode).toBe(201);
+    expect(ret.json().returnRecord.overriddenSerials).toEqual([serials[1]!]);
+
+    // The trail says both were asserted, not seen.
+    const events = await prisma.movementEvent.findMany({
+      where: { type: { in: ['TRANSFER', 'RETURN'] }, cylinder: { batchId } },
+    });
+    expect(events).toHaveLength(2);
+    expect(events.every((e) => e.overridden)).toBe(true);
   });
 
   it('keeps a real scan as a scan when the same serial is also overridden', async () => {

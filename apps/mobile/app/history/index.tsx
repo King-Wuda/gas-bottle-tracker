@@ -206,8 +206,9 @@ function EventRow({ event, onPress }: { event: BatchEventSummary; onPress: () =>
           <Text style={styles.meta}>by {event.userName}</Text>
 
           <View style={styles.tagRow}>
+            {event.bypass ? <Tag label="Bypass — recorded after the fact" tone="warn" /> : null}
             {event.hasPhoto ? <Tag label="Photo" tone="ok" /> : null}
-            {event.photoOverridden ? <Tag label="No photo — admin override" tone="warn" /> : null}
+            {event.photoOverridden ? <Tag label="No photo — manager override" tone="warn" /> : null}
             {event.overriddenCount > 0 ? (
               <Tag label={`${event.overriddenCount} unscanned`} tone="warn" />
             ) : null}

@@ -1,3 +1,5 @@
+import { formatDay } from '@gct/shared';
+import { env } from '../env.js';
 import type { Prisma } from '../db.js';
 
 /**
@@ -48,7 +50,11 @@ export async function transferNotice(
     const from = m.fromSite?.location ?? 'Stores';
     const where = toStores && m.cage ? `, cage ${m.cage}` : '';
     const state = toStores && m.contents ? `, ${m.contents === 'EMPTY' ? 'EMPTY' : 'full'}` : '';
-    const unscanned = m.overridden ? ' (not scanned — project manager override)' : '';
+    const unscanned = t.bypassReason
+      ? '' // the whole transfer is a bypass, said once above the list
+      : m.overridden
+        ? ' (not scanned — manager override)'
+        : '';
     return `  ${m.cylinder.serialCode}  ${m.cylinder.gasType.name}  ${from} → ${destination}${where}${state}${unscanned}`;
   });
 
@@ -57,9 +63,22 @@ export async function transferNotice(
     ? `${n} cylinder(s) came back to stores: ${n - empty} full, ${empty} empty.`
     : `${n} cylinder(s) were sent to ${destination}.`;
 
+  const stamp = (d: Date) => `${d.toISOString().replace('T', ' ').slice(0, 16)} UTC`;
+  const bypass =
+    t.bypassReason && t.occurredAt
+      ? [
+          '',
+          'BYPASS — recorded after the fact. None of these cylinders were scanned and',
+          'the driver did not sign.',
+          `  Happened:   ${formatDay(t.occurredAt, env().SERIAL_YEAR_TZ)}`,
+          `  Why:        ${t.bypassReason}`,
+        ]
+      : [];
+
   const text = [
     `Project ${projectNumber} — ${client}`,
     summary,
+    ...bypass,
     '',
     'Driver',
     `  Name:       ${t.driverName ?? '—'}`,
@@ -69,17 +88,15 @@ export async function transferNotice(
     ...(t.driverIdNumber ? [`  ID number:  ${t.driverIdNumber}`] : []),
     ...(t.driverIdPath ? ['  ID photo:   attached'] : []),
     '',
-    `Recorded by ${t.user.name} on ${t.createdAt.toISOString().replace('T', ' ').slice(0, 16)} UTC.`,
-    t.photoOverridden
-      ? 'Batch photo: not taken — waived by a project manager.'
-      : 'Batch photo: attached.',
+    `Recorded by ${t.user.name} on ${stamp(t.createdAt)}.`,
+    t.photoOverridden ? 'Batch photo: not taken — waived by a manager.' : 'Batch photo: attached.',
     '',
     'Cylinders',
     ...lines,
   ].join('\n');
 
   return {
-    subject: `Transfer — ${n} cylinder(s) to ${destination}, project ${projectNumber}`,
+    subject: `${t.bypassReason ? 'Transfer (bypass, after the fact)' : 'Transfer'} — ${n} cylinder(s) to ${destination}, project ${projectNumber}`,
     text,
   };
 }

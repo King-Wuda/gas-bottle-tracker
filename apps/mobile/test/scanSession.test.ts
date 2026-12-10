@@ -35,6 +35,7 @@ const batch = (
   contents: '',
   projectManagerId: 'pm',
   projectManagerName: 'PM',
+  createdAt: '2026-12-01T08:00:00.000Z',
 });
 
 const cyl = (
@@ -110,6 +111,35 @@ describe('scan session', () => {
       enabled: false,
       reason: '1 more to scan on 12345-678-9-03',
     });
+  });
+
+  it('lets a stores manager move typed bottles but not activate them', () => {
+    const typedIn = (...serials: string[]) =>
+      groupByBatch(
+        serials.map((serialCode) => ({ serialCode, qrPayload: null, scannedAt: 't' })),
+        lookup,
+      );
+    const storesManager = { mayActivateUnscanned: false };
+
+    // Moving or returning typed bottles: allowed, exactly as for a project manager.
+    expect(
+      actionStates(typedIn('NIT26-001'), lookup, storesManager)
+        .filter((st) => st.enabled)
+        .map((st) => st.action),
+    ).toEqual(['TO_SITE', 'TO_STORES', 'RETURN']);
+
+    // Activating them: refused, and said up front.
+    const activate = actionStates(typedIn('NIT26-004', 'NIT26-005'), lookup, storesManager).find(
+      (st) => st.action === 'ACTIVATE',
+    );
+    expect(activate).toMatchObject({ enabled: false });
+    expect(activate!.reason).toMatch(/Only a project manager/);
+
+    // A project manager (the default) may.
+    expect(
+      actionStates(typedIn('NIT26-004', 'NIT26-005'), lookup).find((st) => st.action === 'ACTIVATE')
+        ?.enabled,
+    ).toBe(true);
   });
 
   it('suggests the obvious action', () => {

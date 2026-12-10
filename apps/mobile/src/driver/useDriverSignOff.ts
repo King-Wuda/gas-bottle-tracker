@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { driverEmailSchema, driverPhoneSchema } from '@gct/shared';
 import type { CachedDriver } from '../db';
 import { hasInk, renderSignature, type Stroke } from '../signature/raster';
+import type { DriverSignOffFields } from '../scan/mutation';
 import { useDriverProfiles } from './drivers';
 
 /**
@@ -51,16 +52,21 @@ export interface DriverSignOff {
    * Rasterised HERE rather than on every pen stroke: it is a 600x220 raster and a
    * deflate pass, which is nothing once and wasteful sixty times a second.
    */
-  build: () => {
-    driverId: string | null;
-    driverName: string;
-    driverEmail: string;
-    driverPhone: string;
-    signaturePng: string;
-  } | null;
+  build: () => DriverSignOffFields | null;
 }
 
-export function useDriverSignOff({ online }: { online: boolean }): DriverSignOff {
+/**
+ * @param signature  false on a bypass, recorded after the fact with no driver there to
+ *                   sign: who the driver was is still required, the signature is not,
+ *                   and `build` sends `signaturePng: null`.
+ */
+export function useDriverSignOff({
+  online,
+  signature: wantSignature = true,
+}: {
+  online: boolean;
+  signature?: boolean;
+}): DriverSignOff {
   const { drivers: profiles, loaded: profilesLoaded } = useDriverProfiles({ online });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [unregistered, setUnregistered] = useState(false);
@@ -100,7 +106,8 @@ export function useDriverSignOff({ online }: { online: boolean }): DriverSignOff
         : !phoneOk
           ? 'Enter the driver’s phone number'
           : null;
-  const blockerWithSignature = blocker ?? (signed ? null : 'The driver must sign above');
+  const blockerWithSignature =
+    blocker ?? (signed || !wantSignature ? null : 'The driver must sign above');
 
   return {
     profiles,
@@ -123,15 +130,19 @@ export function useDriverSignOff({ online }: { online: boolean }): DriverSignOff
     ready: blockerWithSignature === null,
     blocker: blockerWithSignature,
     build: () => {
-      const { dataUrl: signaturePng, inkedPixels } = renderSignature(
-        signature.strokes,
-        signature.pad.width,
-        signature.pad.height,
-      );
-      // Strokes that never reached the canvas are still strokes. Refusing here is
-      // what keeps a blank signature — a valid PNG of white paper — from being filed
-      // as the proof that a named person took the cylinders. See signature/raster.ts.
-      if (inkedPixels === 0) return null;
+      let signaturePng: string | null = null;
+      if (wantSignature) {
+        const raster = renderSignature(
+          signature.strokes,
+          signature.pad.width,
+          signature.pad.height,
+        );
+        // Strokes that never reached the canvas are still strokes. Refusing here is
+        // what keeps a blank signature — a valid PNG of white paper — from being filed
+        // as the proof that a named person took the cylinders. See signature/raster.ts.
+        if (raster.inkedPixels === 0) return null;
+        signaturePng = raster.dataUrl;
+      }
       if (!unregistered && selected) {
         return {
           driverId: selected.id,

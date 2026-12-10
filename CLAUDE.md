@@ -152,8 +152,45 @@ server would otherwise refuse a batch whose bottles all were.
 
 The two cameras (barcode scanner, photo) are never mounted together — the page has a
 scanning half and a finishing half — because neither a phone nor a browser will run two
-streams at once. A project manager can still add a bottle without scanning it (typed
-serial, recorded as an override) and, when activating, add a batch's remaining bottles.
+streams at once. A project manager or stores manager can add a bottle without scanning
+it (typed serial, recorded as an override) and continue without a photo — but a stores
+manager only for a transfer or a return: activating on someone's word alone, and adding
+a batch's remaining bottles when activating, stay the project manager's. One rule,
+`canOverrideEvidence(role, kind)` in `packages/shared/src/schemas/common.ts`, gates the
+server (scan and photo overrides on all three routes) and the page.
+
+## Bypass: unscanned moves, recorded after the fact
+
+When bottles go to site, come back to stores or go back to the supplier without being
+scanned (no time, labels unreadable until they are back in stores), a manager records
+it afterwards from **Bypass** (dashboard tile, or "Bypass — record an unscanned move" on
+the batch page): `app/bypass/` — pick the batch, choose what happened, TICK the bottles,
+pick the DAY it happened (`ui/DatePicker.tsx`, no time) and why it was not scanned, and
+name the driver.
+
+- **It is not a separate endpoint.** It is the same `POST /transfers` / `POST /returns`,
+  built by the same `buildMutation` (`src/scan/mutation.ts`, shared with Scan bottles)
+  from the same `planSubmissions`, with every bottle in `overrideSerials` and
+  `bypass: { occurredAt, reason }` set. Same outbox (works offline), same per-batch
+  rules, emails and delivery note. Don't fork it.
+- **What a bypass relaxes**: the signature (`signaturePng` null — `ReturnRecord.signaturePath`
+  became nullable, with a CHECK that only a bypass may lack one) and the photo (recorded
+  as `photoOverridden`). The driver is still required. `occurredAt` becomes each movement
+  event's `deviceAt`; it may not be in the future or before the batch was booked in
+  (`services/bypass.ts`). Who may: `canOverrideEvidence` — it is nothing but an override.
+- **Recorded to the day.** The app sends now for today and local midday for an earlier
+  day (`occurredAtFor`); the server judges "before the batch" by calendar date in
+  `SERIAL_YEAR_TZ` and moves a moment earlier on the booking-in day up to booking-in.
+  Emails, the delivery note and History show the day only (`formatDay`).
+- **The date picker is ours, in plain RN** (`ui/DatePicker.tsx`, math in `ui/calendar.ts`):
+  `@react-native-community/datetimepicker` has no web implementation, so it would not
+  exist on the surface this app is tested on. Its floor is the batch's `createdAt`
+  from the scan index.
+- **It is marked everywhere it is read**: `bypass` on the transfer/return DTOs and on
+  every History event, a "BYPASS" block and subject tag on the email, and "Not signed —
+  recorded after the fact" with the reason on the delivery note.
+- **Record it BEFORE the bottles are scanned again**: until then the system still has
+  them where they were, so a live scan would be skipped as already there.
 
 "Initialize" is now **Activate** in everything a person reads. The code, routes,
 tables and the `INITIALIZE` movement type keep the old name.
@@ -222,7 +259,8 @@ records a `BatchAmendment`. Every other correction stays on the project managers
 Correct batch.
 
 The scan index carries `gasTypeId` and `deliveryPoint` per cylinder for this, offline
-— `CACHE_SCHEMA_VERSION` 5.
+— `CACHE_SCHEMA_VERSION` 5. (6 added each batch's `createdAt`, the floor of Bypass's
+date picker.)
 
 ## QR labels: eight to an A4 sheet, 5 mm apart
 

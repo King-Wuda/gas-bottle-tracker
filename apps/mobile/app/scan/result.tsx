@@ -34,7 +34,9 @@ interface RejectionEnvelope {
  */
 export default function ScanResult() {
   const router = useRouter();
-  const { ids } = useLocalSearchParams<{ ids?: string }>();
+  const { ids, from } = useLocalSearchParams<{ ids?: string; from?: string }>();
+  /** Bypass lands here too: it queues the same rows, but has no photo and no scanner. */
+  const bypass = from === 'bypass';
   const { sync, syncing, online } = useSync();
   const [rows, setRows] = useState<OutboxRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -104,9 +106,14 @@ export default function ScanResult() {
         />
       ) : null}
       <Text style={styles.hint}>
-        The project manager and the stores managers are emailed each one, with the photo.
+        The project manager and the stores managers are emailed each one
+        {bypass ? ', marked as a bypass.' : ', with the photo.'}
       </Text>
-      <PrimaryButton title="Scan more bottles" onPress={() => router.replace('/scan')} />
+      {bypass ? (
+        <PrimaryButton title="Record another bypass" onPress={() => router.replace('/bypass')} />
+      ) : (
+        <PrimaryButton title="Scan more bottles" onPress={() => router.replace('/scan')} />
+      )}
       <SecondaryButton title="Back to dashboard" onPress={() => router.replace('/')} />
     </ScreenScroll>
   );

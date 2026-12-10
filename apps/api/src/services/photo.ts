@@ -111,7 +111,9 @@ export type PreparedPhoto =
 export async function preparePhoto(args: {
   photo: CapturedPhoto | null;
   photoOverride: boolean;
-  role: string;
+  /** Whether the caller may submit without a photo — `canOverrideEvidence` for this
+   *  movement, decided by the route because it differs by kind. */
+  allowed: boolean;
   userId: string;
   batchId: string;
   clientRequestId: string;
@@ -146,15 +148,18 @@ export async function preparePhoto(args: {
     return { ok: false, status: 400, code: 'PHOTO_REQUIRED', message: PHOTO_REQUIRED_MESSAGE };
   }
 
-  // The only way through is an admin's override, and a non-admin who sends one is
+  // The only way through is a manager's override, and anyone else who sends one is
   // refused outright rather than having it quietly ignored — silently dropping it
   // would let a tampered client believe it recorded work that was never evidenced.
-  if (args.role !== 'PROJECT_MANAGER') {
+  if (!args.allowed) {
     return {
       ok: false,
       status: 403,
       code: 'PHOTO_OVERRIDE_FORBIDDEN',
-      message: `Only a project manager can record a batch ${args.verb} without a photo.`,
+      message:
+        args.verb === 'initialization'
+          ? 'Only a project manager can record a batch activation without a photo.'
+          : `Only a project manager or stores manager can record a batch ${args.verb} without a photo.`,
     };
   }
   return { ok: true, overridden: true, columns: null };

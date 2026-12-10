@@ -24,3 +24,33 @@ export function formatBatchDate(value: string | Date | null | undefined): string
     hour12: false,
   }).format(date);
 }
+
+/**
+ * A day with no time — `09 Dec 2026` — for things recorded to the day, such as when a
+ * bypass happened. Same locale and shape as `formatBatchDate`, minus the clock.
+ *
+ * `timeZone` is for the server, which renders emails and PDFs for people in the
+ * business's zone (`SERIAL_YEAR_TZ`); the app leaves it out and gets its own zone.
+ */
+export function formatDay(value: string | Date | null | undefined, timeZone?: string): string {
+  if (value === null || value === undefined || value === '') return '—';
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    ...(timeZone ? { timeZone } : {}),
+  }).format(date);
+}
+
+/** The calendar date (`YYYY-MM-DD`) an instant falls on in a time zone. */
+export function calendarDateIn(date: Date, timeZone: string): string {
+  // en-CA formats as YYYY-MM-DD.
+  return new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    timeZone,
+  }).format(date);
+}

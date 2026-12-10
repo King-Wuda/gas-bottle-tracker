@@ -223,7 +223,11 @@ export interface DeliveryNoteMeta {
    *  evidence somebody signs against and they are entitled to know what is missing. */
   driverIdOverridden: boolean;
   storesManagerName: string;
+  /** When it was recorded. On a bypass, `bypass.day` is when it happened. */
   returnedAt: Date;
+  /** Set when the return was recorded after the fact without scanning. Printed with
+   *  its reason, because the note then carries no signature. */
+  bypass: { day: string; reason: string } | null;
   /** Cylinders from this batch still not returned — the batch is PARTIAL if > 0. */
   outstandingCount: number;
 }
@@ -245,7 +249,8 @@ const fmt = (d: Date): string =>
 export async function renderDeliveryNote(
   meta: DeliveryNoteMeta,
   rows: DeliveryNoteRow[],
-  signaturePng: Buffer,
+  /** Null only on a bypass — nobody was there to sign. */
+  signaturePng: Buffer | null,
   driverIdImage?: Buffer | null,
 ): Promise<Buffer> {
   const doc = new PDFDocument({ size: 'A4', margin: MARGIN, autoFirstPage: false });
@@ -287,7 +292,13 @@ export async function renderDeliveryNote(
   line('Project Manager', `${meta.projectManagerName} <${meta.projectManagerEmail}>`);
   line('Client', meta.siteName);
   line('Contents', meta.contents);
-  line('Returned', fmt(meta.returnedAt));
+  if (meta.bypass) {
+    // Recorded to the day: a bypass is entered with a date, not a time.
+    line('Returned', meta.bypass.day);
+    line('Recorded', `${fmt(meta.returnedAt)} — after the fact (bypass)`);
+  } else {
+    line('Returned', fmt(meta.returnedAt));
+  }
   line('Driver', meta.driverName);
   line('Driver phone', meta.driverPhone ?? 'Not recorded');
   line('Driver email', meta.driverEmail ?? 'Not recorded');
@@ -298,6 +309,16 @@ export async function renderDeliveryNote(
   const overriddenCount = rows.filter((r) => r.overridden).length;
   if (overriddenCount > 0) {
     line('Recorded without a scan', `${overriddenCount} — marked "no scan" below`);
+  }
+  if (meta.bypass) {
+    // The reason can run to a paragraph, so it is not a one-line `line()`.
+    const width = contentW - 130;
+    doc.fontSize(9).fillColor('#555').text('Why not scanned', MARGIN, y);
+    doc
+      .fontSize(11)
+      .fillColor('#b8860b')
+      .text(meta.bypass.reason, MARGIN + 130, y - 2, { width });
+    y += Math.max(18, doc.heightOfString(meta.bypass.reason, { width }) + 6);
   }
   if (meta.outstandingCount > 0) {
     doc
@@ -377,7 +398,7 @@ export async function renderDeliveryNote(
       .fillColor(meta.driverIdOverridden ? '#b8860b' : '#777')
       .text(
         meta.driverIdOverridden
-          ? 'Not photographed — admin override. The number above is the only ' +
+          ? 'Not photographed — manager override. The number above is the only ' +
               'identification on this return.'
           : 'No ID document on record for this return.',
         idX,
@@ -386,16 +407,24 @@ export async function renderDeliveryNote(
       );
   }
 
-  try {
-    doc.image(signaturePng, MARGIN, sigY + 16, { fit: [220, 80] });
-  } catch {
-    // A signature that will not decode must not lose the whole note — the rest of
-    // the document is still the evidence that matters.
+  if (!signaturePng) {
     doc
       .fontSize(10)
-      .fillColor('#c0392b')
-      .text('[signature image unavailable]', MARGIN, sigY + 30);
-  }
+      .fillColor('#b8860b')
+      .text('Not signed — recorded after the fact (bypass).', MARGIN, sigY + 30, {
+        width: 240,
+      });
+  } else
+    try {
+      doc.image(signaturePng, MARGIN, sigY + 16, { fit: [220, 80] });
+    } catch {
+      // A signature that will not decode must not lose the whole note — the rest of
+      // the document is still the evidence that matters.
+      doc
+        .fontSize(10)
+        .fillColor('#c0392b')
+        .text('[signature image unavailable]', MARGIN, sigY + 30);
+    }
   doc
     .moveTo(MARGIN, sigY + 102)
     .lineTo(MARGIN + 240, sigY + 102)

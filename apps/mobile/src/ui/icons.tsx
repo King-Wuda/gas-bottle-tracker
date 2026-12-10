@@ -183,6 +183,22 @@ export function ScanIcon({ size = 24, color = colors.ink }: IconProps) {
   );
 }
 
+/** Bypass: a path that goes around the scan frame rather than through it. */
+export function BypassIcon({ size = 24, color = colors.ink }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox={`0 0 ${S} ${S}`} fill="none">
+      <Rect x={8.5} y={13.5} width={7} height={7} rx={1.5} stroke={color} strokeWidth={STROKE} />
+      <Path
+        d="M3.5 17V11a6.5 6.5 0 0 1 13 0v1.5M20.5 9.5l-4 3-3.5-3"
+        stroke={color}
+        strokeWidth={STROKE}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
 /** Queued work waiting for signal. */
 export function SyncIcon({ size = 24, color = colors.ink }: IconProps) {
   return (

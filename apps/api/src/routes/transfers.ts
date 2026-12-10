@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import {
+  canOverrideEvidence,
   createTransferRequestSchema,
   type CreateTransferResponse,
   type ScanRejection,
@@ -17,6 +18,8 @@ import {
   CageCheckError,
   checkCages,
 } from '../services/cages.js';
+import { env } from '../env.js';
+import { checkBypass } from '../services/bypass.js';
 import { copyToStoresManagers, transferNotice } from '../services/notices.js';
 
 /** Thrown to roll the transaction back when nothing survived validation, so no
@@ -35,6 +38,8 @@ type TransferRow = {
   userId: string;
   projectManagerId: string | null;
   photoOverridden: boolean;
+  bypassReason: string | null;
+  occurredAt: Date | null;
   driverName: string | null;
   driverId: string | null;
   driverEmail: string | null;
@@ -82,6 +87,10 @@ const toTransferDto = (t: TransferRow): TransferDto => ({
   projectManagerName: t.projectManager?.name ?? null,
   photo: t.photo ? toPhotoDto(t.photo) : null,
   photoOverridden: t.photoOverridden,
+  bypass:
+    t.bypassReason !== null && t.occurredAt !== null
+      ? { occurredAt: t.occurredAt.toISOString(), reason: t.bypassReason }
+      : null,
   driverName: t.driverName,
   driverId: t.driverId,
   driverEmail: t.driverEmail,
@@ -133,15 +142,16 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
       if (existing) return reply.code(200).send(replayBody(existing));
 
       // The scan requirement is CRITICAL ENFORCEMENT, so the one exception to it is
-      // gated here, before anything else is evaluated. A non-admin who posts
+      // gated here, before anything else is evaluated. Anyone not allowed to who posts
       // overrideSerials is refused outright rather than having them quietly ignored —
       // silently dropping them would let a tampered client believe it moved stock it
-      // did not.
-      if (input.overrideSerials.length > 0 && request.user.role !== 'PROJECT_MANAGER') {
+      // did not. Project and stores managers may (`canOverrideEvidence`).
+      if (input.overrideSerials.length > 0 && !canOverrideEvidence(request.user.role, 'transfer')) {
         return reply.code(403).send({
           error: {
             code: 'OVERRIDE_FORBIDDEN',
-            message: 'Only a project manager can move a cylinder without scanning it.',
+            message:
+              'Only a project manager or stores manager can move a cylinder without scanning it.',
           },
         });
       }
@@ -184,6 +194,21 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
               'so its labels are on record before anything moves.',
           },
         });
+      }
+
+      // A bypass: recorded after the fact, every bottle picked rather than scanned.
+      // Checked once the batch is known, because it cannot predate the batch.
+      const bypass = checkBypass({
+        bypass: input.bypass,
+        role: request.user.role,
+        kind: 'transfer',
+        batchCreatedAt: batch.createdAt,
+        timeZone: env().SERIAL_YEAR_TZ,
+      });
+      if (!bypass.ok) {
+        return reply
+          .code(bypass.status)
+          .send({ error: { code: bypass.code, message: bypass.message } });
       }
 
       // Handing the batch to a different manager, if this move does that. Validated
@@ -253,8 +278,10 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
       // routes/returns.ts.
       const prepared = await preparePhoto({
         photo: input.photo,
-        photoOverride: input.photoOverride,
-        role: request.user.role,
+        // A bypass has no photo to take; it is recorded as waived, which the checks
+        // above have already allowed.
+        photoOverride: input.photoOverride || (bypass.occurredAt !== null && !input.photo),
+        allowed: canOverrideEvidence(request.user.role, 'transfer'),
         userId,
         batchId: input.batchId,
         clientRequestId: input.clientRequestId,
@@ -287,6 +314,8 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
                 photoOverridden: prepared.overridden,
                 ...signOff.driver,
                 signaturePath: signOff.signaturePath,
+                bypassReason: bypass.reason,
+                occurredAt: bypass.occurredAt,
                 clientRequestId: input.clientRequestId,
               },
             });
@@ -302,6 +331,7 @@ export async function transferRoutes(app: FastifyInstance): Promise<void> {
               input.batchId,
               input.scans,
               input.overrideSerials,
+              { overrideAt: bypass.occurredAt ?? undefined },
             );
 
             const movable = accepted.filter((c) => {

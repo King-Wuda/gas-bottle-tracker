@@ -72,6 +72,11 @@ const photoFields = (photo: PhotoRow | null, photoOverridden: boolean) => ({
   photoOverridden,
 });
 
+const bypassOf = (r: { bypassReason: string | null; occurredAt: Date | null }) =>
+  r.bypassReason !== null && r.occurredAt !== null
+    ? { occurredAt: r.occurredAt.toISOString(), reason: r.bypassReason }
+    : null;
+
 /**
  * Which batches the free-text query matches. Resolved to a list of ids ONCE rather
  * than repeated as a nested relation filter in all five source queries — the five
@@ -163,6 +168,8 @@ export async function historyFeed(
             createdAt: true,
             userId: true,
             photoOverridden: true,
+            bypassReason: true,
+            occurredAt: true,
             destinationSiteId: true,
             user: { select: { name: true } },
             destinationSite: { select: { location: true } },
@@ -184,6 +191,8 @@ export async function historyFeed(
             storesManagerId: true,
             driverName: true,
             photoOverridden: true,
+            bypassReason: true,
+            occurredAt: true,
             storesManager: { select: { name: true } },
             batch: { select: batchContext },
             photo: { include: { user: { select: { name: true } } } },
@@ -230,6 +239,7 @@ export async function historyFeed(
       // exists as a separate step, and why this row is not "missing" a photo.
       hasPhoto: false,
       photoOverridden: false,
+      bypass: null,
     })),
     ...initialized.map((i) => ({
       id: eventId('INITIALIZED', i.id),
@@ -244,6 +254,7 @@ export async function historyFeed(
       cylinderCount: i._count.movementEvents,
       overriddenCount: i.movementEvents.length,
       ...photoFields(i.photo, i.photoOverridden),
+      bypass: null,
     })),
     ...transfers.map((t) => ({
       id: eventId('TRANSFER', t.id),
@@ -256,12 +267,15 @@ export async function historyFeed(
       headline: `${plural(t._count.movementEvents, 'cylinder')} moved to ${
         t.destinationSite?.location ?? STORES
       }`,
-      detail: t.destinationSiteId
-        ? `Transferred to site ${t.destinationSite?.location ?? ''}.`
-        : 'Brought back into stores.',
+      detail: t.bypassReason
+        ? `Bypass — not scanned, recorded after the fact. ${t.bypassReason}`
+        : t.destinationSiteId
+          ? `Transferred to site ${t.destinationSite?.location ?? ''}.`
+          : 'Brought back into stores.',
       cylinderCount: t._count.movementEvents,
       overriddenCount: t.movementEvents.length,
       ...photoFields(t.photo, t.photoOverridden),
+      bypass: bypassOf(t),
     })),
     ...returns.map((r) => ({
       id: eventId('RETURN', r.id),
@@ -272,10 +286,13 @@ export async function historyFeed(
       userId: r.storesManagerId,
       userName: r.storesManager.name,
       headline: `${plural(r._count.movementEvents, 'cylinder')} returned to supplier`,
-      detail: `Taken out of rotation. Collected by ${r.driverName}, signed for on device.`,
+      detail: r.bypassReason
+        ? `Bypass — not scanned, recorded after the fact. Collected by ${r.driverName}. ${r.bypassReason}`
+        : `Taken out of rotation. Collected by ${r.driverName}, signed for on device.`,
       cylinderCount: r._count.movementEvents,
       overriddenCount: r.movementEvents.length,
       ...photoFields(r.photo, r.photoOverridden),
+      bypass: bypassOf(r),
     })),
     ...amendments.map((a) => {
       const changes = parseChanges(a.changes);
@@ -293,6 +310,7 @@ export async function historyFeed(
         overriddenCount: 0,
         hasPhoto: false,
         photoOverridden: false,
+        bypass: null,
       };
     }),
   ];

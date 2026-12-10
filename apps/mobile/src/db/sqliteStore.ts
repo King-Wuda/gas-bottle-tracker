@@ -25,7 +25,9 @@ import type { CachedDriver, OutboxRecord, ScanIndex, Store } from './store';
 // by one scan index of every live cylinder, held as a single JSON row, because the
 // Scan bottles screen accepts bottles from any batch rather than one picked up front.
 // The old tables are dropped here and not recreated.
-const CACHE_SCHEMA_VERSION = 5;
+// 6: each scan index batch gained `createdAt`, the floor of Bypass's date picker. A
+// document cached before it would leave the picker with no floor.
+const CACHE_SCHEMA_VERSION = 6;
 
 const DROP_STALE_CACHE = `
 DROP TABLE IF EXISTS cached_batch;

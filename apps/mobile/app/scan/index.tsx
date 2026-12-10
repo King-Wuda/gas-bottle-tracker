@@ -3,11 +3,10 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Crypto from 'expo-crypto';
 import {
+  canOverrideEvidence,
   SERIAL_CODE_RE,
+  type MovementKind,
   type CapturedPhoto,
-  type CreateInitializationRequest,
-  type CreateReturnRequest,
-  type CreateTransferRequest,
 } from '@gct/shared';
 import { ApiError, apiScanIndex } from '../../src/api/client';
 import { useAuth } from '../../src/auth/AuthContext';
@@ -33,8 +32,9 @@ import {
   type PlannedSubmission,
   type ScanAction,
 } from '../../src/scan/session';
+import { buildMutation } from '../../src/scan/mutation';
 import { playCue } from '../../src/sound';
-import { CageChooser, cagesPayload, EmptyMarker, gasesIn } from '../../src/stores/StoresDropOff';
+import { CageChooser, EmptyMarker, gasesIn } from '../../src/stores/StoresDropOff';
 import { useSync } from '../../src/sync/SyncContext';
 import { enqueueMutation } from '../../src/sync/worker';
 import {
@@ -77,7 +77,13 @@ const OWN_SITE = '__own__';
 export default function ScanBottles() {
   const router = useRouter();
   const { user } = useAuth();
+  /** A project manager: may also activate on their own word (add a batch's remaining
+   *  bottles, type a serial, skip the photo). */
   const isManager = user?.role === 'PROJECT_MANAGER';
+  /** May type a serial instead of scanning it — project AND stores managers, who may
+   *  move or return bottles on their own word. Typed bottles cannot then be activated
+   *  by a stores manager: `actionStates` says so on the Activate choice. */
+  const mayTypeSerials = !!user && canOverrideEvidence(user.role, 'transfer');
   const { sync, online } = useSync();
   const driver = useDriverSignOff({ online });
 
@@ -182,7 +188,10 @@ export default function ScanBottles() {
   const bottleCount = groups.reduce((n, g) => n + g.bottles.length, 0);
 
   // ---- the action ----
-  const states = useMemo(() => actionStates(groups, lookup), [groups, lookup]);
+  const states = useMemo(
+    () => actionStates(groups, lookup, { mayActivateUnscanned: isManager }),
+    [groups, lookup, isManager],
+  );
   const [chosen, setChosen] = useState<ScanAction | null>(null);
   const suggested = suggestAction(groups);
   // The person's own choice wins; until they make one, the suggestion stands. A choice
@@ -241,6 +250,12 @@ export default function ScanBottles() {
   const [error, setError] = useState<string | null>(null);
 
   const needsDriver = action !== null && action !== 'ACTIVATE';
+  /** Whether "Continue without a photo" is offered for THIS action — the same rule
+   *  the server applies to the submission. */
+  const mayOverridePhoto = !!user && !!action && canOverrideEvidence(user.role, kindOf(action));
+  // Only counts while the chosen action allows it: a stores manager who skipped the
+  // photo for a transfer and then changed the list to an activation needs one again.
+  const skipPhoto = photoOverride && mayOverridePhoto;
   const overrideCount = picks.filter((p) => !p.qrPayload).length;
   /** Every bottle on the list is new: this is an activation, however far along. */
   const activating =
@@ -250,7 +265,7 @@ export default function ScanBottles() {
     ? 'Choose what is happening'
     : !plan || plan.submissions.length === 0
       ? 'Nothing to move — every bottle is already there'
-      : !photo && !photoOverride
+      : !photo && !skipPhoto
         ? 'Photograph the bottles first'
         : needsDriver && !driver.ready
           ? (driver.blocker ?? 'Driver sign-off')
@@ -275,7 +290,14 @@ export default function ScanBottles() {
       for (const sub of plan.submissions) {
         const id = Crypto.randomUUID();
         await enqueueMutation(
-          buildMutation(id, sub, { cages, empties, photo, photoOverride, signOff }),
+          buildMutation(id, sub, {
+            cages,
+            empties,
+            photo,
+            photoOverride: skipPhoto,
+            signOff,
+            bypass: null,
+          }),
         );
         ids.push(id);
       }
@@ -307,7 +329,7 @@ export default function ScanBottles() {
     );
   }
 
-  if (!qrVerificationConfigured && !isManager) {
+  if (!qrVerificationConfigured && !mayTypeSerials) {
     return (
       <ScreenScroll>
         <ErrorText>
@@ -368,7 +390,7 @@ export default function ScanBottles() {
           </View>
         )}
 
-        {isManager ? (
+        {mayTypeSerials ? (
           <AddUnscanned lookup={lookup} picked={picked.current} onAdd={addPick} />
         ) : null}
 
@@ -465,13 +487,13 @@ export default function ScanBottles() {
 
       {overrideCount > 0 ? (
         <Notice tone="warning" title={`${overrideCount} added without a scan`}>
-          They are recorded as a project manager&apos;s override, not as scanned.
+          They are recorded as a manager&apos;s override, not as scanned.
         </Notice>
       ) : null}
 
       {/* ---- photo ---- */}
       {action ? (
-        photo || photoOverride ? (
+        photo || skipPhoto ? (
           <Card>
             <View style={s.done}>
               {photo ? <CheckIcon size={20} /> : null}
@@ -501,7 +523,7 @@ export default function ScanBottles() {
                 setPhoto(taken);
                 setPhotoOverride(false);
               }}
-              isAdmin={isManager}
+              canOverride={mayOverridePhoto}
               onOverride={() => {
                 setPhoto(null);
                 setPhotoOverride(true);
@@ -512,7 +534,7 @@ export default function ScanBottles() {
       ) : null}
 
       {/* ---- driver ---- */}
-      {needsDriver && (photo || photoOverride) ? (
+      {needsDriver && (photo || skipPhoto) ? (
         <DriverSignOffForm driver={driver} submitting={submitting} />
       ) : null}
 
@@ -541,6 +563,11 @@ export default function ScanBottles() {
   );
 }
 
+/** Which movement the server records an action as — and so whose overrides it takes. */
+function kindOf(action: ScanAction): MovementKind {
+  return action === 'ACTIVATE' ? 'initialization' : action === 'RETURN' ? 'return' : 'transfer';
+}
+
 function actionHint(action: ScanAction): string {
   switch (action) {
     case 'TO_SITE':
@@ -552,92 +579,6 @@ function actionHint(action: ScanAction): string {
     case 'ACTIVATE':
       return 'First scan after the QR labels are stuck on. Every bottle of the batch has to be scanned.';
   }
-}
-
-/** The request each planned submission becomes, and the outbox row it is queued as. */
-function buildMutation(
-  id: string,
-  sub: PlannedSubmission,
-  ev: {
-    cages: Record<string, number>;
-    empties: string[];
-    photo: CapturedPhoto | null;
-    photoOverride: boolean;
-    signOff: ReturnType<ReturnType<typeof useDriverSignOff>['build']>;
-  },
-) {
-  const count = sub.cylinders.length;
-  const serials = sub.cylinders.map((c) => c.serialCode);
-  const project = sub.batch.projectNumber;
-
-  if (sub.action === 'ACTIVATE') {
-    const storesGases = gasesIn(
-      sub.cylinders.filter((c) => c.deliveryPoint === 'STORES'),
-      serials,
-    );
-    const body: CreateInitializationRequest = {
-      batchId: sub.batch.id,
-      clientRequestId: id,
-      scans: sub.scans,
-      overrideSerials: sub.overrides,
-      cages: cagesPayload(storesGases, ev.cages),
-      photo: ev.photo,
-      photoOverride: ev.photoOverride,
-    };
-    return {
-      id,
-      kind: 'initialize' as const,
-      path: '/initializations',
-      body,
-      label: `${project}: ${count} bottle(s) activated`,
-    };
-  }
-
-  const signOff = ev.signOff!;
-  if (sub.action === 'RETURN') {
-    const body: CreateReturnRequest = {
-      batchId: sub.batch.id,
-      clientRequestId: id,
-      scans: sub.scans,
-      overrideSerials: sub.overrides,
-      ...signOff,
-      photo: ev.photo,
-      photoOverride: ev.photoOverride,
-    };
-    return {
-      id,
-      kind: 'return' as const,
-      path: '/returns',
-      body,
-      label: `${project}: ${count} bottle(s) returned to supplier by ${signOff.driverName}`,
-    };
-  }
-
-  const toStores = sub.destination?.type !== 'SITE';
-  const where = sub.destination?.type === 'SITE' ? sub.destination.siteLocation : 'Stores';
-  const body: CreateTransferRequest = {
-    batchId: sub.batch.id,
-    clientRequestId: id,
-    destination:
-      sub.destination?.type === 'SITE'
-        ? { type: 'SITE', siteId: sub.destination.siteId }
-        : { type: 'STORES' },
-    scans: sub.scans,
-    overrideSerials: sub.overrides,
-    // Stores only — the server refuses either on a move to a site.
-    cages: toStores ? cagesPayload(gasesIn(sub.cylinders, serials), ev.cages) : [],
-    emptySerials: toStores ? ev.empties.filter((e) => serials.includes(e)) : [],
-    ...signOff,
-    photo: ev.photo,
-    photoOverride: ev.photoOverride,
-  };
-  return {
-    id,
-    kind: 'transfer' as const,
-    path: '/transfers',
-    body,
-    label: `${project}: ${count} bottle(s) → ${where}, taken by ${signOff.driverName}`,
-  };
 }
 
 /** The scanned bottles, one card per batch: whose they are and where they are now. */
@@ -760,7 +701,7 @@ function AddUnscanned({
   return (
     <Card>
       <Field
-        label="Add a bottle without scanning (project manager)"
+        label="Add a bottle without scanning (manager)"
         value={serial}
         onChangeText={setSerial}
         placeholder="e.g. NIT26-001"

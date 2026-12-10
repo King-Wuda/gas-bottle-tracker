@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
+  canOverrideEvidence,
   emailDeliveryLabel,
   formatBatchDate,
   INITIAL_DELIVERY_POINT_LABELS,
@@ -196,6 +197,16 @@ export default function BatchDetail() {
         <SecondaryButton
           title="Change cages"
           onPress={() => router.push({ pathname: '/history/cages/[id]', params: { id: batch.id } })}
+        />
+      ) : null}
+
+      {/* Bottles of this batch that moved without being scanned, entered afterwards. */}
+      {user && canOverrideEvidence(user.role, 'transfer') && batch.initializedAt ? (
+        <SecondaryButton
+          title="Bypass — record an unscanned move"
+          onPress={() =>
+            router.push({ pathname: '/bypass/[batchId]', params: { batchId: batch.id } })
+          }
         />
       ) : null}
 

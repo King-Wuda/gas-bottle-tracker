@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { bypassDtoSchema } from './bypass';
 import { cageAssignmentDtoSchema } from './stores';
 import { cylinderStatusSchema } from './batch';
 import { batchPhotoDtoSchema } from './photo';
@@ -137,8 +138,11 @@ export const batchEventSummarySchema = z.object({
 
   /** A photo exists for this event, fetchable from the detail screen. */
   hasPhoto: z.boolean(),
-  /** No photo because an admin overrode the camera — distinct from "not applicable". */
+  /** No photo because a manager overrode the camera — distinct from "not applicable". */
   photoOverridden: z.boolean(),
+  /** TRANSFER and RETURN: set when it was recorded after the fact without a scan —
+   *  when it happened and why it was not scanned. Null on everything else. */
+  bypass: bypassDtoSchema,
 });
 export type BatchEventSummary = z.infer<typeof batchEventSummarySchema>;
 

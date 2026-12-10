@@ -8,6 +8,7 @@ import {
   PHOTO_REQUIRED_MESSAGE,
 } from './photo';
 import { driverSignOffDtoFields, driverSignOffFields, signaturePngSchema } from './driver';
+import { bypassDtoSchema, bypassSubmissionFields, SIGNATURE_REQUIRED_MESSAGE } from './bypass';
 import { overrideSerialsSchema, scanInputSchema, scanRejectionSchema } from './transfer';
 
 /**
@@ -22,10 +23,13 @@ export const createReturnRequestSchema = z
     clientRequestId: z.string().min(8).max(64),
     /** Same mandatory-scan rule as transfers: nothing is returned unscanned. */
     scans: z.array(scanInputSchema).max(500).default([]),
-    /** PROJECT_MANAGER only, and recorded as unscanned evidence — see the transfer schema. */
+    /** PROJECT_MANAGER or STORES_MANAGER only, and recorded as unscanned evidence — see the
+     *  transfer schema. */
     overrideSerials: overrideSerialsSchema.default([]),
     ...driverSignOffFields,
-    signaturePng: signaturePngSchema,
+    /** Null only on a bypass, recorded after the fact with nobody there to sign. */
+    signaturePng: signaturePngSchema.nullable().default(null),
+    ...bypassSubmissionFields,
     /** The batch photo, taken between the scan step and the signature. */
     ...photoSubmissionFields,
   })
@@ -33,7 +37,16 @@ export const createReturnRequestSchema = z
     message: 'Nothing to return: scan at least one cylinder.',
     path: ['scans'],
   })
-  .refine(hasPhotoEvidence, { message: PHOTO_REQUIRED_MESSAGE, path: ['photo'] });
+  // A bypass is recorded after the fact: no photo to take and nobody to sign. Live
+  // submissions still need both.
+  .refine((r) => r.bypass !== null || hasPhotoEvidence(r), {
+    message: PHOTO_REQUIRED_MESSAGE,
+    path: ['photo'],
+  })
+  .refine((r) => r.bypass !== null || r.signaturePng !== null, {
+    message: SIGNATURE_REQUIRED_MESSAGE,
+    path: ['signaturePng'],
+  });
 export type CreateReturnRequest = z.infer<typeof createReturnRequestSchema>;
 
 export const returnRecordDtoSchema = z.object({
@@ -53,6 +66,8 @@ export const returnRecordDtoSchema = z.object({
   /** Null only when an admin overrode the camera. */
   photo: batchPhotoDtoSchema.nullable(),
   photoOverridden: z.boolean(),
+  /** Set when this was recorded after the fact without a scan. */
+  bypass: bypassDtoSchema,
 });
 export type ReturnRecordDto = z.infer<typeof returnRecordDtoSchema>;
 

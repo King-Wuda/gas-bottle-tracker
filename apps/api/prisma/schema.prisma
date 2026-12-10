@@ -556,6 +556,12 @@ model Transfer {
   clientRequestId    String          @unique
   /// TRUE when an ADMIN submitted this without a photo — see BatchInitialization.
   photoOverridden    Boolean         @default(false)
+  /// Set on a BYPASS: a move that happened without scanning, recorded after the fact
+  /// by a manager who picked the bottles from the batch. `bypassReason` says why it
+  /// was not scanned, `occurredAt` when it physically happened (`createdAt` is when it
+  /// was recorded). Both or neither — a CHECK in migration 20261209120000_bypass.
+  bypassReason       String?
+  occurredAt         DateTime?
   createdAt          DateTime        @default(now())
   updatedAt          DateTime        @updatedAt
 
@@ -577,7 +583,7 @@ model Transfer {
 }
 
 model ReturnRecord {
-  id                 String   @id @default(cuid())
+  id                 String    @id @default(cuid())
   batchId            String
   storesManagerId    String
   driverName         String
@@ -597,14 +603,19 @@ model ReturnRecord {
   driverIdPath       String?
   /// TRUE when an ADMIN submitted this without photographing the ID. Recorded rather
   /// than left to look like no document was ever asked for — see BatchInitialization.
-  driverIdOverridden Boolean  @default(false)
-  signaturePath      String // path/key to the persisted signature PNG (storage service)
+  driverIdOverridden Boolean   @default(false)
+  /// Path/key to the persisted signature PNG (storage service). Null only on a bypass,
+  /// recorded after the fact with no driver there to sign (a CHECK says so).
+  signaturePath      String?
   deliveryNotePath   String? // filled in after the PDF render completes (may lag the record insert)
-  clientRequestId    String   @unique
+  clientRequestId    String    @unique
   /// TRUE when an ADMIN submitted this without a photo — see BatchInitialization.
-  photoOverridden    Boolean  @default(false)
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  photoOverridden    Boolean   @default(false)
+  /// A bypass, as on `Transfer`: returned without scanning, recorded after the fact.
+  bypassReason       String?
+  occurredAt         DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   batch          Batch           @relation(fields: [batchId], references: [id])
   storesManager  User            @relation("ReturnManager", fields: [storesManagerId], references: [id])
